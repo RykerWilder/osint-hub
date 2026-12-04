@@ -5,7 +5,7 @@ import { fmtDate } from '../lib/format.js'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export default function HistoryMenu({ scans, activeId, typeLabels, onOpen, onDelete }) {
+export default function HistoryMenu({ scans, activeId, typeLabels, onOpen, onDelete, wide = false }) {
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState(null)
   const panel = useRef(null)
@@ -45,9 +45,9 @@ export default function HistoryMenu({ scans, activeId, typeLabels, onOpen, onDel
 
   return (
     <>
-      <button ref={trigger} type="button" className="btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <button ref={trigger} type="button" className={wide ? 'btn w-full justify-start' : 'btn'} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
         <Icon name="history" size={15} />
-        History
+        <span className={wide ? 'flex-1 text-left' : undefined}>History</span>
         <span className="count">{scans.length}</span>
       </button>
 

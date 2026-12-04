@@ -16,6 +16,10 @@ Then open **http://localhost:8080**. The first build takes a few minutes (it dow
 
 To stop everything: `docker compose down` (the history stays in the `osint-data` volume; to delete it too: `docker compose down -v`).
 
+## Layout
+
+A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, **Domain**, **IP address** and **File**. Each category has its own page with a search field and the tools for that kind of data, shown as cards you can switch on and off (with their options right under the card). The tools land in a category on their own, from what each one accepts, so a new tool shows up in the right place without touching the interface. If you type something that belongs to another category (an email under Accounts, for example), the page offers to move it there. A file dropped anywhere opens the File category. The address keeps the page (`#/c/email`, `#/scan/ID`), so reloading loses nothing. On narrow screens the sidebar becomes a bar on top.
+
 ## Included tools
 
 Each tool does something different. Where two tools overlap (Maigret and Blackbird, Holehe and Blackbird) you can switch off the one you do not need.

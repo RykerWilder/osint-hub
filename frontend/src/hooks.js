@@ -2,25 +2,36 @@ import { useEffect, useState } from 'react'
 import { applyEvents } from './lib/scanState.js'
 import { eventsUrl } from './api.js'
 
-const HASH = /^#\/scan\/([a-f0-9]{10})$/
-const readHash = () => {
-  const m = window.location.hash.match(HASH)
-  return m ? m[1] : null
+const SCAN_HASH = /^#\/scan\/([a-f0-9]{10})$/
+const CATEGORY_HASH = /^#\/c\/([a-z]+)$/
+const readRoute = () => {
+  const h = window.location.hash
+  const scan = h.match(SCAN_HASH)
+  if (scan) return { scanId: scan[1], category: null }
+  const cat = h.match(CATEGORY_HASH)
+  return { scanId: null, category: cat ? cat[1] : null }
 }
 
-/** ID of the open scan, read from the address (#/scan/ID): reloading the page loses nothing. */
-export function useScanIdFromHash() {
-  const [id, setId] = useState(readHash)
+/**
+ * Where the page is, read from the address: #/c/TYPE is a category page, #/scan/ID an open search.
+ * Reloading the page loses nothing.
+ */
+export function useRoute() {
+  const [route, setRoute] = useState(readRoute)
   useEffect(() => {
-    const onChange = () => setId(readHash())
+    const onChange = () => setRoute(readRoute())
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
   }, [])
-  return id
+  return route
 }
 
 export const openScan = (id) => {
   window.location.hash = id ? `#/scan/${id}` : '#/'
+}
+
+export const openCategory = (type) => {
+  window.location.hash = `#/c/${type}`
 }
 
 /** Follows a scan in real time (SSE). Events are batched every ~120 ms. */

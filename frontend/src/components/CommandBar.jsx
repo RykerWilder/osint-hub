@@ -1,22 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
-import { TYPE_ICON, detectType } from '../lib/types.js'
+import { CATEGORIES, TYPE_ICON, detectType } from '../lib/types.js'
 import { fmtBytes } from '../lib/format.js'
 
 const PREVIEWABLE = /^image\/(jpeg|png|gif|webp|bmp|avif)$/
-
-function TypePills({ types, value, onChange }) {
-  return (
-    <div role="radiogroup" aria-label="Data type" className="flex flex-wrap gap-2">
-      {types.map((t) => (
-        <button key={t.id} type="button" role="radio" aria-checked={t.id === value} className="chip" onClick={() => onChange(t.id)}>
-          <Icon name={TYPE_ICON[t.id]} size={15} className="shrink-0" />
-          {t.label}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 /** Prompt for text types: the tag on the left names the type, then the value. */
 function PromptLine({ tag, typeInfo, value, onChange, inputRef }) {
@@ -233,10 +220,52 @@ function ToolChips({ tools, selected, onToggle, options, onOption, showPeek, flo
 }
 
 /**
- * The only place where a search is started. With no search open it is the whole page (`hero`):
- * a large prompt in the middle. With a search open it docks to the top and gets out of the way.
+ * Tools of a category page, as cards: name, what the tool does, on/off switch and, for the
+ * tools that are on, their options right under the card.
  */
-export default function CommandBar({ meta, draft, setDraft, busy, progress, error, onSubmit, hasScan }) {
+function ToolCards({ tools, selected, onToggle, options, onOption }) {
+  return (
+    <ul className="grid gap-3 md:grid-cols-2" aria-label="Tools">
+      {tools.map((t) => {
+        const on = t.available && selected[t.id] !== false
+        return (
+          <li key={t.id} className="min-w-0">
+            <button type="button" role="switch" aria-checked={on} disabled={!t.available} className="tool-card" onClick={() => onToggle(t.id)}>
+              <span className="chip-box" aria-hidden="true">
+                <Icon name="check" size={11} strokeWidth={3.4} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">{t.name}</span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-ink-2">{t.available ? t.description : t.unavailable_reason}</span>
+                {!t.available && (
+                  <span className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-amber">
+                    <Icon name="alert" size={13} className="shrink-0" />
+                    Not installed. Check the backend build log.
+                  </span>
+                )}
+              </span>
+            </button>
+            {on && t.options.length > 0 && (
+              <fieldset className="mt-1 animate-pop rounded-ctl border border-line px-3 pb-3 pt-1">
+                <legend className="px-1 text-[12px] text-ink-3">{t.name} options</legend>
+                {t.options.map((o) => (
+                  <OptionField key={o.key} toolId={t.id} option={o} value={options[t.id]?.[o.key] ?? o.default} onChange={(v) => onOption(t.id, o.key, v)} />
+                ))}
+              </fieldset>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/**
+ * The search form of a category page. The category fixes the data type and the tools on offer.
+ * With no search open it fills the page (`hero`): title, prompt and the tool cards.
+ * With a search open it docks to the top, compact, above the results.
+ */
+export default function CommandBar({ meta, type, value, onValue, file, onFile, busy, progress, error, onSubmit, hasScan, onSwitch }) {
   const hero = !hasScan
   const [selected, setSelected] = useState({}) // toolId -> bool (all tools are on by default)
   const [options, setOptions] = useState({}) // toolId -> { key: value }
@@ -256,22 +285,19 @@ export default function CommandBar({ meta, draft, setDraft, busy, progress, erro
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const detected = draft.type === 'file' ? null : detectType(draft.value)
-  const type = draft.manual || !detected ? draft.type : detected
   const isFile = type === 'file'
+  const category = CATEGORIES.find((c) => c.id === type) || CATEGORIES[0]
   const typeInfo = meta.types.find((t) => t.id === type) || meta.types[0]
   const tools = useMemo(() => meta.tools.filter((t) => t.accepts.includes(type)), [meta.tools, type])
   const active = tools.filter((t) => t.available && selected[t.id] !== false)
-  const hasInput = isFile ? !!draft.file : !!draft.value.trim()
+  const hasInput = isFile ? !!file : !!value.trim()
   const canSubmit = hasInput && active.length > 0 && !busy
   const maxMb = meta.limits?.max_upload_mb ?? 100
 
-  const pickType = (id) => setDraft((d) => ({ ...d, type: id, manual: true }))
-  const setValue = (value) =>
-    setDraft((d) => {
-      const manual = value.trim() ? d.manual : false // clearing the field goes back to automatic detection
-      return { ...d, value, manual, type: manual ? d.type : detectType(value) || d.type }
-    })
+  // The value looks like another category (e.g. an email typed under Accounts): offer to move it there.
+  // "username" is the fallback of the detection, so it is never suggested.
+  const detected = isFile ? null : detectType(value)
+  const elsewhere = detected && detected !== type && detected !== 'username' ? CATEGORIES.find((c) => c.id === detected) : null
 
   const submit = (e) => {
     e.preventDefault()
@@ -279,60 +305,48 @@ export default function CommandBar({ meta, draft, setDraft, busy, progress, erro
     const opts = {}
     for (const t of active) if (options[t.id]) opts[t.id] = options[t.id]
     const base = { type, tools: active.map((t) => t.id), options: opts }
-    onSubmit(isFile ? { ...base, file: draft.file } : { ...base, target: draft.value.trim() })
+    onSubmit(isFile ? { ...base, file } : { ...base, target: value.trim() })
   }
 
   const pct = progress != null ? Math.round(progress * 100) : null
   let hint = null
-  if (isFile) hint = `Photos, PDFs, Office documents, audio, video. Maximum ${maxMb} MB. The file is analysed on the server and then deleted: it is not kept.`
-  else if (draft.value.trim() && !draft.manual && detected) hint = `Detected as ${typeInfo.label.toLowerCase()}. Change the type if that is wrong.`
+  if (isFile) hint = `Photos, PDFs, Office documents, audio, video. Maximum ${maxMb} MB. You can also drop the file anywhere on the page.`
   else if (type === 'phone') hint = 'Best with the international prefix, for example +1.'
-  else if (hero) hint = 'The type is detected as you type.'
 
-  // Hero: the type is named by the tag and picked with the chips above. Docked: the tag itself is the selector.
-  const tag = hero ? (
+  const tag = (
     <span className="prompt-tag" aria-hidden="true">
+      <Icon name={TYPE_ICON[type]} size={15} className="shrink-0" />
       {typeInfo.label.toLowerCase()}
       <Icon name="chevronRight" size={14} strokeWidth={2.4} />
     </span>
-  ) : (
-    <label className="prompt-tag relative cursor-pointer">
-      <Icon name={TYPE_ICON[type]} size={15} className="shrink-0" />
-      {typeInfo.label.toLowerCase()}
-      <Icon name="chevron" size={13} className="shrink-0" />
-      <select aria-label="Data type" value={type} onChange={(e) => pickType(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
-        {meta.types.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.label}
-          </option>
-        ))}
-      </select>
-    </label>
   )
+
+  const toggle = (id) => setSelected((s) => ({ ...s, [id]: s[id] === false }))
+  const setOption = (id, k, v) => setOptions((o) => ({ ...o, [id]: { ...o[id], [k]: v } }))
 
   return (
     <form
       onSubmit={submit}
       noValidate
-      className={hero ? 'cmd-hero mx-auto w-full max-w-[760px] px-4 pb-16 pt-[clamp(2rem,18vh,11rem)] sm:px-6' : 'cmd-docked mx-auto w-full max-w-[1320px] px-4 py-3 sm:px-6'}
+      className={hero ? 'cmd-hero mx-auto w-full max-w-[880px] px-4 pb-16 pt-[clamp(1.5rem,8vh,5rem)] sm:px-6' : 'cmd-docked w-full max-w-[1320px] px-4 py-3 sm:px-6'}
     >
       {hero && (
-        <>
-          <h2 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">Search public sources</h2>
-          <p className="mt-2 max-w-[58ch] text-[15px] text-ink-2">
-            Enter a username, email, phone number, domain or IP, or drop a file. The right tools start together and results appear as they arrive.
-          </p>
-          <div className="mt-6">
-            <TypePills types={meta.types} value={type} onChange={pickType} />
+        <div className="mb-5 flex items-start gap-4">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-ctl border border-line-strong bg-surface text-signal">
+            <Icon name={TYPE_ICON[type]} size={20} />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">{category.label}</h2>
+            <p className="mt-1 max-w-[62ch] text-[15px] text-ink-2">{category.blurb}</p>
           </div>
-        </>
+        </div>
       )}
 
-      <div className={`${hero ? 'mt-3' : ''} flex flex-col gap-2 sm:flex-row`}>
+      <div className="flex flex-col gap-2 sm:flex-row">
         {isFile ? (
-          <FileLine tag={tag} file={draft.file} onFile={(f) => setDraft((d) => ({ ...d, file: f, type: 'file', manual: true }))} disabled={busy} />
+          <FileLine tag={tag} file={file} onFile={onFile} disabled={busy} />
         ) : (
-          <PromptLine tag={tag} typeInfo={typeInfo} value={draft.value} onChange={setValue} inputRef={promptRef} />
+          <PromptLine tag={tag} typeInfo={typeInfo} value={value} onChange={onValue} inputRef={promptRef} />
         )}
         <button type="submit" className="btn-run" disabled={!canSubmit}>
           {busy ? (
@@ -355,6 +369,15 @@ export default function CommandBar({ meta, draft, setDraft, busy, progress, erro
         </button>
       </div>
 
+      {elsewhere && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-amber">
+          <Icon name="alert" size={14} className="shrink-0" />
+          This looks like {elsewhere.id === 'ip' || elsewhere.id === 'email' ? 'an' : 'a'} {elsewhere.label.toLowerCase()}.
+          <button type="button" className="link-btn" onClick={() => onSwitch(elsewhere.id, value)}>
+            Search it in {elsewhere.label}
+          </button>
+        </p>
+      )}
       {hint && <p className="mt-2 text-[13px] text-ink-3">{hint}</p>}
       {error && (
         <p role="alert" className="mt-2 flex items-start gap-2 text-[13.5px] text-bad">
@@ -363,17 +386,25 @@ export default function CommandBar({ meta, draft, setDraft, busy, progress, erro
         </p>
       )}
 
-      <div className={hero ? 'mt-6' : 'mt-3'}>
-        <ToolChips
-          tools={tools}
-          selected={selected}
-          onToggle={(id) => setSelected((s) => ({ ...s, [id]: s[id] === false }))}
-          options={options}
-          onOption={(id, k, v) => setOptions((o) => ({ ...o, [id]: { ...o[id], [k]: v } }))}
-          showPeek={hero}
-          floating={!hero}
-        />
-      </div>
+      {hero ? (
+        <section className="mt-8">
+          <h3 className="mb-3 flex items-baseline gap-2 text-[14px] font-medium text-ink-2">
+            Tools in {category.label}
+            <span className="font-mono text-[12.5px] text-ink-3">
+              {active.length}/{tools.length} on
+            </span>
+          </h3>
+          {tools.length > 0 ? (
+            <ToolCards tools={tools} selected={selected} onToggle={toggle} options={options} onOption={setOption} />
+          ) : (
+            <p className="text-[14px] text-ink-3">No tool for this category yet.</p>
+          )}
+        </section>
+      ) : (
+        <div className="mt-3">
+          <ToolChips tools={tools} selected={selected} onToggle={toggle} options={options} onOption={setOption} showPeek={false} floating />
+        </div>
+      )}
     </form>
   )
 }

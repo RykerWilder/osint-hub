@@ -170,6 +170,27 @@
   .chip[aria-checked="true"] .chip-box { background: var(--color-signal); border-color: var(--color-signal); }
   .chip[aria-checked="true"] .chip-box svg { opacity: 1; }
 
+  /* Tool cards on a category page: the whole card is the on/off switch */
+  .tool-card {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-ctl);
+    background: var(--color-surface);
+    text-align: left;
+    transition: background-color 0.12s, border-color 0.12s;
+  }
+  .tool-card:hover:not(:disabled) { border-color: var(--color-ink-3); }
+  .tool-card:disabled { border-style: dashed; opacity: 0.65; }
+  .tool-card .chip-box { margin-top: 0.2rem; flex-shrink: 0; }
+  .tool-card .chip-box svg { opacity: 0; }
+  .tool-card[aria-checked="true"] { background: var(--color-raised); border-color: color-mix(in oklab, var(--color-signal) 55%, var(--color-line-strong)); }
+  .tool-card[aria-checked="true"] .chip-box { background: var(--color-signal); border-color: var(--color-signal); }
+  .tool-card[aria-checked="true"] .chip-box svg { opacity: 1; }
+
   .prompt {
     display: flex;
     min-height: 3.25rem;
@@ -233,7 +254,8 @@
     transition: color 0.12s, background-color 0.12s;
   }
   .navitem:hover { color: var(--color-ink); background: color-mix(in oklab, var(--color-raised) 60%, transparent); }
-  .navitem[aria-selected="true"] { color: var(--color-ink); background: var(--color-raised); box-shadow: inset 2px 0 0 var(--color-signal); }
+  .navitem[aria-selected="true"],
+  .navitem[aria-current="page"] { color: var(--color-ink); background: var(--color-raised); box-shadow: inset 2px 0 0 var(--color-signal); }
   .navitem:focus-visible { outline-offset: -2px; }
   .count {
     min-width: 1.5rem;
@@ -247,7 +269,8 @@
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
-  .navitem[aria-selected="true"] .count { background: color-mix(in oklab, var(--color-signal) 16%, var(--color-base)); color: var(--color-ink); }
+  .navitem[aria-selected="true"] .count,
+  .navitem[aria-current="page"] .count { background: color-mix(in oklab, var(--color-signal) 16%, var(--color-base)); color: var(--color-ink); }
 
   /* ---------- Module progress (one thin segment per module) ---------- */
   .seg {

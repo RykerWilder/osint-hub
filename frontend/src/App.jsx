@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import TopBar from './components/TopBar.jsx'
+import Sidebar from './components/Sidebar.jsx'
 import CommandBar from './components/CommandBar.jsx'
 import Workspace from './components/Workspace.jsx'
 import ErrorState from './components/ErrorState.jsx'
 import DropOverlay from './components/DropOverlay.jsx'
 import { cancelScan, createScan, deleteScan, getMeta, listScans, uploadScan } from './api.js'
-import { openScan, useFileDrop, useScanIdFromHash, useScanStream } from './hooks.js'
-import { DEFAULT_TYPES } from './lib/types.js'
+import { openCategory, openScan, useFileDrop, useRoute, useScanStream } from './hooks.js'
+import { CATEGORY_IDS, DEFAULT_CATEGORY, DEFAULT_TYPES } from './lib/types.js'
 
-const EMPTY_DRAFT = { value: '', type: 'username', manual: false, file: null }
+// What is typed in each category is kept apart, so moving between categories loses nothing
+const EMPTY_DRAFT = { values: {}, file: null }
 
 export default function App() {
   const [meta, setMeta] = useState(null)
@@ -20,8 +21,17 @@ export default function App() {
   const [formError, setFormError] = useState(null)
   const submitted = useRef(null) // the search started from the command bar: { id, target, file }
 
-  const scanId = useScanIdFromHash()
+  const route = useRoute()
+  const scanId = route.scanId
   const { scan, error: streamError } = useScanStream(scanId)
+
+  // The category shown: the one in the address, or the one of the open search, or the last one visited
+  const [lastCategory, setLastCategory] = useState(DEFAULT_CATEGORY)
+  const routeCategory = CATEGORY_IDS.includes(route.category) ? route.category : null
+  const category = routeCategory || (scanId && scan ? scan.type : lastCategory)
+  useEffect(() => {
+    if (CATEGORY_IDS.includes(category)) setLastCategory(category)
+  }, [category])
 
   const loadMeta = useCallback(() => {
     setMetaError(null)
@@ -48,8 +58,9 @@ export default function App() {
     if (!sent || !scan || scan.id !== sent.id || scan.status === 'running') return
     submitted.current = null
     setDraft((d) => {
-      const unchanged = sent.file ? d.file === sent.file : d.value.trim() === sent.target
-      return unchanged ? { ...d, value: '', file: null, manual: false } : d
+      if (sent.file) return d.file === sent.file ? { ...d, file: null } : d
+      const unchanged = (d.values[sent.type] || '').trim() === sent.target
+      return unchanged ? { ...d, values: { ...d.values, [sent.type]: '' } } : d
     })
   }, [scan?.id, scan?.status])
 
@@ -61,10 +72,18 @@ export default function App() {
   const typeLabels = useMemo(() => Object.fromEntries((meta?.types || DEFAULT_TYPES).map((t) => [t.id, t.label])), [meta])
   const maxMb = meta?.limits?.max_upload_mb ?? 100
 
+  // A file dropped anywhere on the page goes to the File category
   const chooseFile = useCallback((file) => {
     setFormError(null)
-    setDraft((d) => ({ ...d, file, type: 'file', manual: true }))
+    setDraft((d) => ({ ...d, file }))
+    if (file) openCategory('file')
   }, [])
+  const setValue = (value) => setDraft((d) => ({ ...d, values: { ...d.values, [category]: value } }))
+  const switchCategory = (type, value) => {
+    setFormError(null)
+    setDraft((d) => ({ ...d, values: { ...d.values, [type]: value } }))
+    openCategory(type)
+  }
   const dragging = useFileDrop(chooseFile, !!meta && !busy)
 
   const start = async (payload) => {
@@ -79,9 +98,9 @@ export default function App() {
       } else {
         created = await createScan(payload)
       }
-      submitted.current = { id: created.id, target: payload.target, file: payload.file }
+      submitted.current = { id: created.id, type: payload.type, target: payload.target, file: payload.file }
       openScan(created.id)
-      if (window.innerWidth < 1024) {
+      if (window.innerWidth < 1280) {
         setTimeout(() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
       }
     } catch (e) {
@@ -98,7 +117,7 @@ export default function App() {
     } catch {
       /* already deleted */
     }
-    if (id === scanId) openScan(null)
+    if (id === scanId) openCategory(category)
     refreshScans()
   }
 
@@ -110,7 +129,7 @@ export default function App() {
   } else if (scanId && streamError) {
     view = (
       <div className="p-4 sm:p-6">
-        <ErrorState title="Search not found" message={streamError} actionLabel="Back to start" onAction={() => openScan(null)} />
+        <ErrorState title="Search not found" message={streamError} actionLabel="Back to start" onAction={() => openCategory(category)} />
       </div>
     )
   } else {
@@ -121,12 +140,26 @@ export default function App() {
   if (meta) {
     body = (
       <>
-        {/* One command bar for both states: centred on an empty page, docked to the top once a search is open */}
-        <div className={scanId ? 'shrink-0 border-b border-line bg-surface' : 'flex flex-1 overflow-y-auto'}>
-          <CommandBar meta={meta} draft={draft} setDraft={setDraft} busy={busy} progress={progress} error={formError} onSubmit={start} hasScan={!!scanId} />
+        {/* The form of the category: the whole page when no search is open, docked to the top above the results otherwise */}
+        <div className={scanId ? 'shrink-0 border-b border-line bg-surface' : 'flex-1 lg:overflow-y-auto'}>
+          <CommandBar
+            key={category}
+            meta={meta}
+            type={category}
+            value={draft.values[category] || ''}
+            onValue={setValue}
+            file={draft.file}
+            onFile={chooseFile}
+            busy={busy}
+            progress={progress}
+            error={formError}
+            onSubmit={start}
+            hasScan={!!scanId}
+            onSwitch={switchCategory}
+          />
         </div>
         {scanId && (
-          <main id="results" className="min-h-0 flex-1 lg:overflow-hidden">
+          <main id="results" className="min-h-0 flex-1 xl:overflow-hidden">
             {view}
           </main>
         )}
@@ -145,9 +178,18 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
-      <TopBar name={appName} scans={scans} activeId={scanId} typeLabels={typeLabels} onOpen={openScan} onDelete={remove} />
-      {body}
+    <div className="flex min-h-dvh flex-col lg:h-dvh lg:flex-row lg:overflow-hidden">
+      <Sidebar
+        name={appName}
+        tools={meta?.tools}
+        category={scanId && !scan ? null : category}
+        scans={scans}
+        activeId={scanId}
+        typeLabels={typeLabels}
+        onOpen={openScan}
+        onDelete={remove}
+      />
+      <div className={`flex min-w-0 flex-1 flex-col lg:min-h-0 ${scanId ? 'lg:overflow-y-auto xl:overflow-hidden' : ''}`}>{body}</div>
       {dragging && <DropOverlay maxMb={maxMb} />}
     </div>
   )

@@ -41,8 +41,8 @@ export default function Workspace({ scan, typeLabel, onCancel }) {
   }
 
   return (
-    <div className="grid lg:h-full lg:grid-cols-[300px_minmax(0,1fr)]">
-      <aside className="border-b border-line bg-surface lg:overflow-y-auto lg:border-b-0 lg:border-r">
+    <div className="grid xl:h-full xl:grid-cols-[300px_minmax(0,1fr)]">
+      <aside className="border-b border-line bg-surface xl:overflow-y-auto xl:border-b-0 xl:border-r">
         <div className="p-4 sm:p-5">
           <p className="flex items-center gap-2 text-[13px] text-ink-2">
             <Icon name={TYPE_ICON[scan.type] || 'search'} size={14} className="shrink-0" />
@@ -81,7 +81,7 @@ export default function Workspace({ scan, typeLabel, onCancel }) {
         </div>
 
         <nav className="border-t border-line px-2 py-2 sm:px-3" aria-label="Tools">
-          <div role="tablist" aria-label="Tools" className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible" onKeyDown={onKeyDown}>
+          <div role="tablist" aria-label="Tools" className="flex gap-1 overflow-x-auto xl:flex-col xl:overflow-visible" onKeyDown={onKeyDown}>
             {scan.jobs.map((j) => (
               <button
                 key={j.id}
@@ -91,7 +91,7 @@ export default function Workspace({ scan, typeLabel, onCancel }) {
                 aria-selected={active === j.id}
                 aria-controls="panel"
                 tabIndex={active === j.id ? 0 : -1}
-                className="navitem lg:w-full"
+                className="navitem xl:w-full"
                 onClick={() => setTab(j.id)}
               >
                 <StatusGlyph status={j.status} size={14} />
@@ -103,7 +103,7 @@ export default function Workspace({ scan, typeLabel, onCancel }) {
         </nav>
       </aside>
 
-      <section id="panel" role="tabpanel" aria-labelledby={active ? tabId(active) : undefined} className="min-w-0 lg:overflow-y-auto">
+      <section id="panel" role="tabpanel" aria-labelledby={active ? tabId(active) : undefined} className="min-w-0 xl:overflow-y-auto">
         <div className="max-w-[1000px] p-4 sm:p-6">{job && <ToolPane key={job.id} scanId={scan.id} job={job} now={now} />}</div>
       </section>
     </div>

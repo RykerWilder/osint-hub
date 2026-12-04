@@ -29,3 +29,16 @@ export function detectType(raw) {
   if (/^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(s)) return 'domain'
   return 'username'
 }
+
+// Sidebar categories: one per data type, in this order. Each category page holds the tools that
+// accept its type (taken from the backend's `accepts`), so a new tool shows up in the right place by itself.
+export const CATEGORIES = [
+  { id: 'username', label: 'Accounts', blurb: 'Find the accounts tied to a username across thousands of sites.' },
+  { id: 'email', label: 'Email', blurb: 'Find where an email address is registered and what is public about it.' },
+  { id: 'phone', label: 'Phone', blurb: 'Country, carrier and the services where a phone number is registered.' },
+  { id: 'domain', label: 'Domain', blurb: 'Subdomains, DNS records, registration data and exposed email addresses.' },
+  { id: 'ip', label: 'IP address', blurb: 'Approximate location, network owner and reverse DNS of an IP address.' },
+  { id: 'file', label: 'File', blurb: 'Metadata, hashes and the real format of a file. The file is deleted after the analysis.' },
+]
+export const CATEGORY_IDS = CATEGORIES.map((c) => c.id)
+export const DEFAULT_CATEGORY = CATEGORIES[0].id
