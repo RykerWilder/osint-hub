@@ -59,3 +59,14 @@ export const deleteScan = (id) => request(`/api/scans/${id}`, { method: 'DELETE'
 export const reportUrl = (scanId, jobId) =>
   jobId ? `/api/scans/${scanId}/jobs/${jobId}/report.txt` : `/api/scans/${scanId}/report.txt`
 export const eventsUrl = (scanId) => `/api/scans/${scanId}/events`
+
+// ---- Analyses: named groups of past results, correlated by the server
+const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+export const listAnalyses = () => request('/api/analyses')
+export const getAnalysis = (id) => request(`/api/analyses/${id}`)
+export const createAnalysis = (name, sources) => request('/api/analyses', json('POST', { name, sources }))
+export const updateAnalysis = (id, patch) => request(`/api/analyses/${id}`, json('PATCH', patch))
+export const deleteAnalysis = (id) => request(`/api/analyses/${id}`, { method: 'DELETE' })
+export const addAnalysisSources = (id, sources) => request(`/api/analyses/${id}/sources`, json('POST', { sources }))
+export const removeAnalysisSource = (id, sourceId) => request(`/api/analyses/${id}/sources/${sourceId}`, { method: 'DELETE' })
+export const analysisReportUrl = (id) => `/api/analyses/${id}/report.txt`

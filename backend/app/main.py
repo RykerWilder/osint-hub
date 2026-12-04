@@ -18,7 +18,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from . import analyses as analyses_mod
 from . import report
+from .correlate import correlate
 from .config import load_settings
 from .manager import ScanManager
 from .models import now_iso
@@ -39,6 +41,7 @@ async def lifespan(app: Starlette):
     await manager.load()
     app.state.settings = settings
     app.state.manager = manager
+    app.state.analyses = analyses_mod.AnalysisStore(settings.data_dir)
     yield
     await manager.shutdown()
 
@@ -246,6 +249,113 @@ async def job_report(request: Request) -> Response:
     return _txt_response(report.render_job(scan, job, name, include_logs=logs), report.filename(name, scan, job))
 
 
+# ---------------------------------------------------------------- analyses
+def _analysis_or_404(request: Request) -> dict[str, Any]:
+    a = request.app.state.analyses.get(request.path_params["analysis_id"])
+    if a is None:
+        raise HTTPException(404, "Analysis not found.")
+    return a
+
+
+def _sources_from_body(request: Request, raw: Any) -> list[dict[str, Any]]:
+    """[{scan_id, tools?}] -> copies of the finished searches, validated."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise HTTPException(422, "Invalid list of searches.")
+    out = []
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("scan_id"), str):
+            raise HTTPException(422, "Invalid list of searches.")
+        scan = _manager(request).get(item["scan_id"]) if SCAN_ID.match(item["scan_id"]) else None
+        if scan is None:
+            raise HTTPException(422, "One of the chosen searches no longer exists.")
+        if scan.status == "running":
+            raise HTTPException(422, f"The search {scan.target} is still running: add it when it is over.")
+        tools = item.get("tools")
+        if tools is not None and (not isinstance(tools, list) or not all(isinstance(t, str) for t in tools)):
+            raise HTTPException(422, "Invalid tool list.")
+        try:
+            out.append(analyses_mod.source_from_scan(scan, tools))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+    return out
+
+
+def _analysis_full(a: dict[str, Any]) -> dict[str, Any]:
+    return {**a, "correlation": correlate(a["sources"])}
+
+
+async def analyses_list(request: Request) -> Response:
+    return JSONResponse([analyses_mod.summary(a) for a in request.app.state.analyses.list()])
+
+
+async def analyses_create(request: Request) -> Response:
+    body = await _json_body(request)
+    try:
+        name = analyses_mod.clean_name(body.get("name"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    sources = _sources_from_body(request, body.get("sources"))
+    try:
+        a = await asyncio.to_thread(request.app.state.analyses.create, name, sources)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return JSONResponse(_analysis_full(a), status_code=201)
+
+
+async def analysis_detail(request: Request) -> Response:
+    store = request.app.state.analyses
+    a = _analysis_or_404(request)
+    if request.method == "DELETE":
+        await asyncio.to_thread(store.delete, a["id"])
+        return Response(status_code=204)
+    if request.method == "PATCH":
+        body = await _json_body(request)
+        name = notes = None
+        try:
+            if "name" in body:
+                name = analyses_mod.clean_name(body["name"])
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        if "notes" in body:
+            if not isinstance(body["notes"], str) or len(body["notes"]) > analyses_mod.MAX_NOTES:
+                raise HTTPException(422, f"Notes must be text of at most {analyses_mod.MAX_NOTES} characters.")
+            notes = body["notes"]
+        await asyncio.to_thread(store.update, a, name=name, notes=notes)
+    return JSONResponse(_analysis_full(a))
+
+
+async def analysis_sources(request: Request) -> Response:
+    a = _analysis_or_404(request)
+    body = await _json_body(request)
+    sources = _sources_from_body(request, body.get("sources"))
+    if not sources:
+        raise HTTPException(422, "Choose at least one search.")
+    try:
+        await asyncio.to_thread(request.app.state.analyses.add_sources, a, sources)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return JSONResponse(_analysis_full(a))
+
+
+async def analysis_source_delete(request: Request) -> Response:
+    a = _analysis_or_404(request)
+    removed = await asyncio.to_thread(request.app.state.analyses.remove_source, a, request.path_params["source_id"])
+    if not removed:
+        raise HTTPException(404, "This search is not part of the analysis.")
+    return JSONResponse(_analysis_full(a))
+
+
+async def analysis_report(request: Request) -> Response:
+    a = _analysis_or_404(request)
+    app_name = request.app.state.settings.app_name
+    text = analyses_mod.render_text(a, correlate(a["sources"]), app_name)
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", a["name"]).strip("-").lower()[:40] or "analysis"
+    safe_app = re.sub(r"[^A-Za-z0-9_-]+", "-", app_name).strip("-") or "osint-hub"
+    return _txt_response(text, f"{safe_app}-analysis-{slug}.txt")
+
+
 async def http_error(request: Request, exc: HTTPException) -> Response:
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
@@ -261,6 +371,12 @@ routes = [
     Route("/api/scans/{scan_id}/events", scan_events),
     Route("/api/scans/{scan_id}/report.txt", scan_report),
     Route("/api/scans/{scan_id}/jobs/{job_id}/report.txt", job_report),
+    Route("/api/analyses", analyses_list, methods=["GET"]),
+    Route("/api/analyses", analyses_create, methods=["POST"]),
+    Route("/api/analyses/{analysis_id}", analysis_detail, methods=["GET", "PATCH", "DELETE"]),
+    Route("/api/analyses/{analysis_id}/sources", analysis_sources, methods=["POST"]),
+    Route("/api/analyses/{analysis_id}/sources/{source_id}", analysis_source_delete, methods=["DELETE"]),
+    Route("/api/analyses/{analysis_id}/report.txt", analysis_report),
 ]
 
 app = Starlette(routes=routes, lifespan=lifespan, exception_handlers={HTTPException: http_error})

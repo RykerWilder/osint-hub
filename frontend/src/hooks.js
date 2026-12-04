@@ -4,16 +4,21 @@ import { eventsUrl } from './api.js'
 
 const SCAN_HASH = /^#\/scan\/([a-f0-9]{10})$/
 const CATEGORY_HASH = /^#\/c\/([a-z]+)$/
+const ANALYSIS_HASH = /^#\/analysis\/(new|[a-f0-9]{10})$/
 const readRoute = () => {
   const h = window.location.hash
   const scan = h.match(SCAN_HASH)
-  if (scan) return { scanId: scan[1], category: null }
+  if (scan) return { page: 'scan', scanId: scan[1], category: null }
   const cat = h.match(CATEGORY_HASH)
-  return { scanId: null, category: cat ? cat[1] : null }
+  if (cat) return { page: 'category', scanId: null, category: cat[1] }
+  const an = h.match(ANALYSIS_HASH)
+  if (an) return an[1] === 'new' ? { page: 'analysis-new', scanId: null, category: null } : { page: 'analysis', analysisId: an[1], scanId: null, category: null }
+  return { page: 'home', scanId: null, category: null }
 }
 
 /**
- * Where the page is, read from the address: #/c/TYPE is a category page, #/scan/ID an open search.
+ * Where the page is, read from the address: #/ is the home page, #/c/TYPE a category page,
+ * #/scan/ID an open search, #/analysis/new and #/analysis/ID the analyses.
  * Reloading the page loses nothing.
  */
 export function useRoute() {
@@ -28,6 +33,10 @@ export function useRoute() {
 
 export const openScan = (id) => {
   window.location.hash = id ? `#/scan/${id}` : '#/'
+}
+
+export const openAnalysis = (id) => {
+  window.location.hash = `#/analysis/${id}`
 }
 
 export const openCategory = (type) => {

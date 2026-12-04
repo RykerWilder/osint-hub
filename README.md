@@ -20,6 +20,23 @@ To stop everything: `docker compose down` (the history stays in the `osint-data`
 
 A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, **Domain**, **IP address** and **File**. Each category has its own page with a search field and the tools for that kind of data, shown as cards you can switch on and off (with their options right under the card). The tools land in a category on their own, from what each one accepts, so a new tool shows up in the right place without touching the interface. If you type something that belongs to another category (an email under Accounts, for example), the page offers to move it there. A file dropped anywhere opens the File category. The address keeps the page (`#/c/email`, `#/scan/ID`), so reloading loses nothing. On narrow screens the sidebar becomes a bar on top.
 
+## Analyses: connect the results
+
+The home page has a **New analysis** button. An analysis has a name and groups results picked from the history: whole searches, or only some of their tools. You can add or remove results at any time, rename it, write notes and download a .txt report.
+
+The analysis correlates the data by itself, offline, on the results already collected:
+
+- **Entities**: emails, phone numbers, usernames, names, domains and IPs recognised in every result.
+- **Links found**, from strongest to weakest:
+  - *Strong*: a value searched directly also shows up in another search (e.g. the IP found by theHarvester is the IP you searched), or an email belongs to a domain you searched.
+  - *Likely*: the same value in the results of two searches, or an account on the same platform found from different data (Instagram linked to the email, to the phone and to the username).
+  - *Possible*: the part before the @ of an email is a username you searched.
+- **Platforms**: a table with the platforms where an account was found, one column per search.
+
+Next to every entity, **Search** opens the right category with the value already filled in, so you can follow a lead and then add the new search to the analysis.
+
+The analysis keeps its own copy of the results: deleting a search from the history, or the history removing old searches, does not change it. Analyses are saved in the same `osint-data` volume, in `/data/analyses/`.
+
 ## Included tools
 
 Each tool does something different. Where two tools overlap (Maigret and Blackbird, Holehe and Blackbird) you can switch off the one you do not need.

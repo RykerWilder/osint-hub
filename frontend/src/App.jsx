@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar.jsx'
+import HomePage from './components/HomePage.jsx'
+import AnalysisNew from './components/AnalysisNew.jsx'
+import AnalysisPage from './components/AnalysisPage.jsx'
 import CommandBar from './components/CommandBar.jsx'
 import Workspace from './components/Workspace.jsx'
 import ErrorState from './components/ErrorState.jsx'
 import DropOverlay from './components/DropOverlay.jsx'
-import { cancelScan, createScan, deleteScan, getMeta, listScans, uploadScan } from './api.js'
+import { cancelScan, createScan, deleteScan, getMeta, listAnalyses, listScans, uploadScan } from './api.js'
 import { openCategory, openScan, useFileDrop, useRoute, useScanStream } from './hooks.js'
 import { CATEGORY_IDS, DEFAULT_CATEGORY, DEFAULT_TYPES } from './lib/types.js'
 
@@ -15,6 +18,7 @@ export default function App() {
   const [meta, setMeta] = useState(null)
   const [metaError, setMetaError] = useState(null)
   const [scans, setScans] = useState([])
+  const [analyses, setAnalyses] = useState([])
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(null)
@@ -40,11 +44,23 @@ export default function App() {
   const refreshScans = useCallback(() => {
     listScans().then(setScans, () => {})
   }, [])
+  const refreshAnalyses = useCallback(() => {
+    listAnalyses().then(setAnalyses, () => {})
+  }, [])
 
   useEffect(() => {
     loadMeta()
     refreshScans()
-  }, [loadMeta, refreshScans])
+    refreshAnalyses()
+  }, [loadMeta, refreshScans, refreshAnalyses])
+
+  // Coming back to the home page or opening an analysis: the lists may have changed elsewhere
+  useEffect(() => {
+    if (route.page === 'home' || route.page.startsWith('analysis')) {
+      refreshScans()
+      refreshAnalyses()
+    }
+  }, [route.page, route.analysisId, refreshScans, refreshAnalyses])
 
   // Refresh the history when a search changes state (started, finished, stopped)
   useEffect(() => {
@@ -137,7 +153,7 @@ export default function App() {
   }
 
   let body
-  if (meta) {
+  if (meta && (route.page === 'category' || route.page === 'scan')) {
     body = (
       <>
         {/* The form of the category: the whole page when no search is open, docked to the top above the results otherwise */}
@@ -165,6 +181,12 @@ export default function App() {
         )}
       </>
     )
+  } else if (meta) {
+    let page
+    if (route.page === 'analysis-new') page = <AnalysisNew scans={scans} onCreated={refreshAnalyses} />
+    else if (route.page === 'analysis') page = <AnalysisPage id={route.analysisId} scans={scans} onChanged={refreshAnalyses} onPivot={switchCategory} />
+    else page = <HomePage analyses={analyses} scans={scans} tools={meta.tools} />
+    body = <main className="flex-1 lg:overflow-y-auto">{page}</main>
   } else if (metaError) {
     body = (
       <main className="flex-1 overflow-y-auto p-4 sm:p-6">
@@ -182,7 +204,10 @@ export default function App() {
       <Sidebar
         name={appName}
         tools={meta?.tools}
-        category={scanId && !scan ? null : category}
+        page={route.page}
+        category={route.page === 'category' || (scanId && scan) ? category : null}
+        analyses={analyses}
+        analysisId={route.analysisId}
         scans={scans}
         activeId={scanId}
         typeLabels={typeLabels}
