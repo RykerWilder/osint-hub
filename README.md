@@ -22,7 +22,7 @@ A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, 
 
 ## Analyses: connect the results
 
-The home page has a **New analysis** button. An analysis has a name and groups results picked from the history: whole searches, or only some of their tools. You can add or remove results at any time, rename it, write notes and download a .txt report.
+The home page has a **New analysis** button. An analysis has a name and groups results picked from the history: whole searches, or only some of their tools. To add **single results** (for example only the Telegram and GitHub profiles found by Maigret), open the search, tick them and use **Add to analysis** at the bottom: into an existing analysis or a new one. Adding more results of the same search later keeps the ones already there; on the analysis page every result can be removed one by one. You can add or remove results at any time, rename it, write notes and download a .txt report.
 
 The analysis correlates the data by itself, offline, on the results already collected:
 

@@ -275,8 +275,15 @@ def _sources_from_body(request: Request, raw: Any) -> list[dict[str, Any]]:
         tools = item.get("tools")
         if tools is not None and (not isinstance(tools, list) or not all(isinstance(t, str) for t in tools)):
             raise HTTPException(422, "Invalid tool list.")
+        records = item.get("records")
+        if records is not None:
+            if not isinstance(records, list) or not records or len(records) > 5000 or not all(
+                isinstance(r, dict) and isinstance(r.get("tool"), str) and isinstance(r.get("label"), str) for r in records
+            ):
+                raise HTTPException(422, "Invalid list of results.")
+            records = [{k: r.get(k) for k in ("tool", "group", "label", "value", "url")} for r in records]
         try:
-            out.append(analyses_mod.source_from_scan(scan, tools))
+            out.append(analyses_mod.source_from_scan(scan, tools, records))
         except ValueError as exc:
             raise HTTPException(422, str(exc))
     return out
@@ -347,6 +354,17 @@ async def analysis_source_delete(request: Request) -> Response:
     return JSONResponse(_analysis_full(a))
 
 
+async def analysis_record_remove(request: Request) -> Response:
+    a = _analysis_or_404(request)
+    body = await _json_body(request)
+    if not isinstance(body.get("source_id"), str) or not isinstance(body.get("tool"), str) or not isinstance(body.get("record"), dict):
+        raise HTTPException(422, "Say which result to remove.")
+    removed = await asyncio.to_thread(request.app.state.analyses.remove_record, a, body["source_id"], body["tool"], body["record"])
+    if not removed:
+        raise HTTPException(404, "This result is not part of the analysis.")
+    return JSONResponse(_analysis_full(a))
+
+
 async def analysis_report(request: Request) -> Response:
     a = _analysis_or_404(request)
     app_name = request.app.state.settings.app_name
@@ -376,6 +394,7 @@ routes = [
     Route("/api/analyses/{analysis_id}", analysis_detail, methods=["GET", "PATCH", "DELETE"]),
     Route("/api/analyses/{analysis_id}/sources", analysis_sources, methods=["POST"]),
     Route("/api/analyses/{analysis_id}/sources/{source_id}", analysis_source_delete, methods=["DELETE"]),
+    Route("/api/analyses/{analysis_id}/records/remove", analysis_record_remove, methods=["POST"]),
     Route("/api/analyses/{analysis_id}/report.txt", analysis_report),
 ]
 

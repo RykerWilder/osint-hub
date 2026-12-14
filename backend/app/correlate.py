@@ -35,7 +35,7 @@ _IPV6 = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:
 _PHONE = re.compile(r"(?<![\w+])\+\d[\d\s().\-]{6,20}\d(?!\d)")
 _URL = re.compile(r"https?://[^\s<>\"';,]+", re.I)
 _DOMAIN = re.compile(r"(?<![\w@.\-])(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?![\w\-])", re.I)
-_PAIR = re.compile(r"(?:^|;\s*)([A-Za-z_ ]{2,30}):\s*([^;]+)")
+_PAIR = re.compile(r"(?:^|;\s*)([A-Za-z_ ]{2,40}):\s*([^;]+)")
 
 # Look like domains but are file names or noise
 _NOT_TLD = {
@@ -142,8 +142,8 @@ def _from_text(text: str) -> Iterable[tuple[str, str, str]]:
 
 
 def _from_pairs(key: str, value: str) -> Iterable[tuple[str, str, str]]:
-    k = key.strip().lower()
-    if k in _USERNAME_KEYS and (u := norm("username", value)):
+    k = key.strip().lower().replace("_", " ")
+    if (k in _USERNAME_KEYS or k.endswith(" username") or k.endswith(" handle")) and (u := norm("username", value)):
         yield "username", u, value.strip()
     elif k in _NAME_KEYS and (n := norm("name", value)) and not _EMAIL.search(value):
         yield "name", n, " ".join(value.split())

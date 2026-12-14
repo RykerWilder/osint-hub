@@ -33,15 +33,42 @@ def clean_name(raw: Any) -> str:
     return name
 
 
-def source_from_scan(scan: Scan, tools: list[str] | None) -> dict[str, Any]:
-    """Copy of a finished search, limited to the chosen tools (all of them when `tools` is None)."""
-    jobs = [j for j in scan.jobs if tools is None or j.tool in tools]
-    if tools is not None:
-        missing = set(tools) - {j.tool for j in scan.jobs}
-        if missing:
-            raise ValueError(f"The search {scan.target} has no results from: {', '.join(sorted(missing))}.")
-    if not jobs:
-        raise ValueError(f"Choose at least one tool of the search {scan.target}.")
+def _fkey(f: dict[str, Any]) -> tuple:
+    return (f.get("group"), f.get("label"), f.get("value"), f.get("url"))
+
+
+def source_from_scan(scan: Scan, tools: list[str] | None, records: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Copy of a finished search, limited to the chosen tools (all of them when `tools` is None)
+    or, with `records`, only to the single results chosen ({tool, group, label, value, url})."""
+    if records is not None:
+        wanted: dict[str, set] = {}
+        for r in records:
+            wanted.setdefault(r.get("tool"), set()).add(_fkey(r))
+        jobs_by_tool = {j.tool: j for j in scan.jobs}
+        out_jobs = []
+        for tool, keys in wanted.items():
+            job = jobs_by_tool.get(tool)
+            if job is None:
+                raise ValueError(f"The search {scan.target} has no results from: {tool}.")
+            findings = [f.to_dict() for f in job.findings if f.key() in keys]
+            if len(findings) < len(keys):
+                raise ValueError(f"Some of the chosen results are not in the search {scan.target} any more.")
+            out_jobs.append({"tool": job.tool, "tool_name": job.tool_name, "status": job.status, "summary": job.summary, "findings": findings})
+        if not out_jobs:
+            raise ValueError("Choose at least one result.")
+        jobs_out = out_jobs
+    else:
+        jobs = [j for j in scan.jobs if tools is None or j.tool in tools]
+        if tools is not None:
+            missing = set(tools) - {j.tool for j in scan.jobs}
+            if missing:
+                raise ValueError(f"The search {scan.target} has no results from: {', '.join(sorted(missing))}.")
+        if not jobs:
+            raise ValueError(f"Choose at least one tool of the search {scan.target}.")
+        jobs_out = [
+            {"tool": j.tool, "tool_name": j.tool_name, "status": j.status, "summary": j.summary, "findings": [f.to_dict() for f in j.findings]}
+            for j in jobs
+        ]
     return {
         "id": scan.id,  # one search appears at most once in an analysis
         "scan_id": scan.id,
@@ -49,17 +76,21 @@ def source_from_scan(scan: Scan, tools: list[str] | None) -> dict[str, Any]:
         "type": scan.type,
         "scan_created_at": scan.created_at,
         "added_at": now_iso(),
-        "jobs": [
-            {
-                "tool": j.tool,
-                "tool_name": j.tool_name,
-                "status": j.status,
-                "summary": j.summary,
-                "findings": [f.to_dict() for f in j.findings],
-            }
-            for j in jobs
-        ],
+        "jobs": jobs_out,
     }
+
+
+def _union(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """Same search added again: keep what was there and add what is new (results are never lost)."""
+    jobs = {j["tool"]: {**j, "findings": list(j["findings"])} for j in old["jobs"]}
+    for j in new["jobs"]:
+        cur = jobs.get(j["tool"])
+        if cur is None:
+            jobs[j["tool"]] = j
+            continue
+        have = {_fkey(f) for f in cur["findings"]}
+        cur["findings"] += [f for f in j["findings"] if _fkey(f) not in have]
+    return {**old, "jobs": list(jobs.values())}
 
 
 def summary(a: dict[str, Any]) -> dict[str, Any]:
@@ -137,6 +168,25 @@ class AnalysisStore:
         self._save(a)
         return True
 
+    def remove_record(self, a: dict[str, Any], source_id: str, tool: str, record: dict[str, Any]) -> bool:
+        """Removes one result; a tool left without results, and a search left without tools, go too."""
+        src = next((x for x in a["sources"] if x["id"] == source_id), None)
+        job = next((j for j in src["jobs"] if j["tool"] == tool), None) if src else None
+        if job is None:
+            return False
+        key = _fkey(record)
+        kept = [f for f in job["findings"] if _fkey(f) != key]
+        if len(kept) == len(job["findings"]):
+            return False
+        job["findings"] = kept
+        if not kept:
+            src["jobs"] = [j for j in src["jobs"] if j is not job]
+        if not src["jobs"]:
+            a["sources"] = [x for x in a["sources"] if x is not src]
+        a["updated_at"] = now_iso()
+        self._save(a)
+        return True
+
     def delete(self, aid: str) -> None:
         self.items.pop(aid, None)
         try:
@@ -146,10 +196,10 @@ class AnalysisStore:
 
     @staticmethod
     def _merge(a: dict[str, Any], sources: list[dict[str, Any]]) -> None:
-        """Adds the sources; a search already in the analysis is replaced with the new copy."""
+        """Adds the sources; for a search already in the analysis the new results join the old ones."""
         by_id = {s["id"]: s for s in a["sources"]}
         for s in sources:
-            by_id[s["id"]] = s
+            by_id[s["id"]] = _union(by_id[s["id"]], s) if s["id"] in by_id else s
         if len(by_id) > MAX_SOURCES:
             raise ValueError(f"An analysis can hold at most {MAX_SOURCES} searches.")
         a["sources"] = sorted(by_id.values(), key=lambda s: s["scan_created_at"])

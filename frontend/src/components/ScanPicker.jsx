@@ -84,7 +84,7 @@ export default function ScanPicker({ scans, value, onChange, added = [] }) {
                     <span className="block truncate font-mono text-[14px]">{s.target}</span>
                     <span className="block text-[12.5px] text-ink-3">
                       {fmtDate(s.created_at)}, {running ? 'still running' : `${s.findings_count} ${s.findings_count === 1 ? 'result' : 'results'}`}
-                      {isAdded && ' · already in this analysis (adding it again updates it)'}
+                      {isAdded && ' · already in this analysis (adding it again adds what is missing)'}
                     </span>
                   </span>
                 </button>

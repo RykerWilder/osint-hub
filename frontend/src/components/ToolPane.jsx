@@ -7,7 +7,7 @@ import { reportUrl } from '../api.js'
 import { JOB_STATUS, fmtDuration, jobElapsed } from '../lib/format.js'
 
 /** Content of one tool tab: status line, results, and the raw log on demand. */
-export default function ToolPane({ scanId, job, now }) {
+export default function ToolPane({ scanId, job, now, sel, onSelectAll }) {
   const [showLog, setShowLog] = useState(false)
   const count = job.findings.length
   const status = JOB_STATUS[job.status] || JOB_STATUS.queued
@@ -42,7 +42,20 @@ export default function ToolPane({ scanId, job, now }) {
       )}
 
       <div className="mt-5">
-        {count > 0 && <Findings findings={job.findings} />}
+        {count > 0 && sel && (
+          <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-3">
+            <span>Tick single results to add them to an analysis.</span>
+            <button type="button" className="link-btn" onClick={() => onSelectAll(true)}>
+              Select all
+            </button>
+            {sel.selected.size > 0 && (
+              <button type="button" className="link-btn" onClick={() => onSelectAll(false)}>
+                Select none
+              </button>
+            )}
+          </p>
+        )}
+        {count > 0 && <Findings findings={job.findings} sel={sel} />}
         {count === 0 && running && <p className="text-sm text-ink-3">Waiting for the first results. Some tools only show everything at the end.</p>}
         {count === 0 && job.status === 'queued' && <p className="text-sm text-ink-3">Queued: it starts as soon as there is room.</p>}
         {count === 0 && finished && !job.error && <p className="text-sm text-ink-3">This tool found nothing.</p>}

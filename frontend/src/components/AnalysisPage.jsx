@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Icon from './Icon.jsx'
 import ErrorState from './ErrorState.jsx'
 import ScanPicker, { pickedToSources } from './ScanPicker.jsx'
-import { addAnalysisSources, analysisReportUrl, deleteAnalysis, getAnalysis, removeAnalysisSource, updateAnalysis } from '../api.js'
+import { addAnalysisSources, analysisReportUrl, deleteAnalysis, getAnalysis, removeAnalysisRecord, removeAnalysisSource, updateAnalysis } from '../api.js'
 import { TYPE_ICON } from '../lib/types.js'
 import { fmtDate, isWebUrl, shortUrl } from '../lib/format.js'
 
@@ -73,6 +73,7 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
   const [entityQuery, setEntityQuery] = useState('')
   const [openEntity, setOpenEntity] = useState(null)
   const [notes, setNotes] = useState('')
+  const [openSource, setOpenSource] = useState(null)
 
   const load = useCallback(() => {
     setError(null)
@@ -417,15 +418,20 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
           <ul className="divide-y divide-line rounded-ctl border border-line">
             {a.sources.map((s) => {
               const n = s.jobs.reduce((k, j) => k + j.findings.length, 0)
+              const isOpen = openSource === s.id
               return (
-                <li key={s.id} className="flex items-center gap-3 px-3 py-2.5">
+                <li key={s.id}>
+                <div className="flex items-center gap-3 px-3 py-2.5">
                   <Icon name={TYPE_ICON[s.type] || 'search'} size={16} className="shrink-0 text-ink-2" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-[14px]">{s.target}</span>
+                  <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={isOpen} onClick={() => setOpenSource(isOpen ? null : s.id)}>
+                    <span className="flex items-center gap-2 font-mono text-[14px]">
+                      <span className="truncate">{s.target}</span>
+                      <Icon name="chevron" size={13} className={`shrink-0 text-ink-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    </span>
                     <span className="block text-[12.5px] text-ink-3">
                       {fmtDate(s.scan_created_at)}, {n} {n === 1 ? 'result' : 'results'} from {s.jobs.map((j) => j.tool_name).join(', ')}
                     </span>
-                  </span>
+                  </button>
                   {knownScan.has(s.scan_id) && (
                     <a href={`#/scan/${s.scan_id}`} className="link-btn shrink-0 text-[13px]">
                       Open search
@@ -440,12 +446,44 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
                   >
                     <Icon name="x" size={15} />
                   </button>
+                </div>
+                {isOpen && (
+                  <ul className="animate-pop border-t border-line/70 bg-base/40 py-1 pl-10 pr-3">
+                    {s.jobs.flatMap((j) =>
+                      j.findings.map((f, i) => (
+                        <li key={`${j.tool}-${i}`} className="flex items-start gap-3 py-1 text-[13px]">
+                          <span className="w-24 shrink-0 truncate text-ink-3" title={j.tool_name}>
+                            {j.tool_name}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="text-ink-2">{f.label}</span>
+                            {f.value && <span className="ml-2 break-words font-mono text-[12.5px]">{f.value.length > 160 ? `${f.value.slice(0, 160)}…` : f.value}</span>}
+                            {isWebUrl(f.url) && (
+                              <a href={f.url} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex text-link" title={f.url}>
+                                <Icon name="external" size={12} />
+                              </a>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            className="shrink-0 rounded-ctl p-1 text-ink-3 hover:bg-raised hover:text-bad"
+                            aria-label={`Remove ${f.label} from the analysis`}
+                            disabled={busy}
+                            onClick={() => apply(() => removeAnalysisRecord(a.id, s.id, j.tool, { group: f.group ?? null, label: f.label, value: f.value ?? null, url: f.url ?? null }))}
+                          >
+                            <Icon name="x" size={13} />
+                          </button>
+                        </li>
+                      )),
+                    )}
+                  </ul>
+                )}
                 </li>
               )
             })}
           </ul>
         )}
-        <p className="mt-2 text-[12.5px] text-ink-3">The analysis keeps its own copy of these results: deleting a search from the history does not change it.</p>
+        <p className="mt-2 text-[12.5px] text-ink-3">Click a search to see its results one by one and remove the ones you do not need. The analysis keeps its own copy of these results: deleting a search from the history does not change it.</p>
       </Section>
 
       {/* ---- notes */}

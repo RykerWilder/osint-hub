@@ -69,4 +69,6 @@ export const updateAnalysis = (id, patch) => request(`/api/analyses/${id}`, json
 export const deleteAnalysis = (id) => request(`/api/analyses/${id}`, { method: 'DELETE' })
 export const addAnalysisSources = (id, sources) => request(`/api/analyses/${id}/sources`, json('POST', { sources }))
 export const removeAnalysisSource = (id, sourceId) => request(`/api/analyses/${id}/sources/${sourceId}`, { method: 'DELETE' })
+export const removeAnalysisRecord = (id, sourceId, tool, record) =>
+  request(`/api/analyses/${id}/records/remove`, json('POST', { source_id: sourceId, tool, record }))
 export const analysisReportUrl = (id) => `/api/analyses/${id}/report.txt`

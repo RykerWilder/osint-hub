@@ -124,3 +124,33 @@ def test_analysis_api(api):
 def test_dorks_are_ignored():
     found, platform = extract_finding(F("Social networks", 'site:facebook.com intext:"+393331234567"', "https://www.google.com/search?q=site%3Afacebook.com", "Google searches"))
     assert found == [] and platform is None
+
+
+def test_maigret_style_usernames():
+    found, _ = extract_finding(F("Twitch", "twitch_channel_id: 1; twitch_username: rykerwilder", "https://twitch.tv/RykerWilder", "Profiles"))
+    assert ("username", "rykerwilder", "rykerwilder") in found
+
+
+def test_single_records(api):
+    s_user = _finished_scan(api, "username", "luigi", ["maigret", "blackbird"])
+    scan = json.loads(call(api, "GET", f"/api/scans/{s_user}")[2])
+    maigret = next(j for j in scan["jobs"] if j["tool"] == "maigret")
+    github = next(f for f in maigret["findings"] if f["label"] == "GitHub")
+    rec = {"tool": "maigret", **github}
+
+    assert call(api, "POST", "/api/analyses", {"name": "x", "sources": [{"scan_id": s_user, "records": [{**rec, "label": "Nope"}]}]})[0] == 422
+    status, _, body = call(api, "POST", "/api/analyses", {"name": "Records", "sources": [{"scan_id": s_user, "records": [rec]}]})
+    assert status == 201
+    a = json.loads(body)
+    assert [(j["tool"], len(j["findings"])) for j in a["sources"][0]["jobs"]] == [("maigret", 1)]
+
+    # adding another record of the same search keeps the first one
+    blackbird = next(j for j in scan["jobs"] if j["tool"] == "blackbird")
+    rec2 = {"tool": "blackbird", **blackbird["findings"][0]}
+    a = json.loads(call(api, "POST", f"/api/analyses/{a['id']}/sources", {"sources": [{"scan_id": s_user, "records": [rec2, rec]}]})[2])
+    assert sorted((j["tool"], len(j["findings"])) for j in a["sources"][0]["jobs"]) == [("blackbird", 1), ("maigret", 1)]
+
+    record = {k: github[k] for k in ("group", "label", "value", "url")}
+    a = json.loads(call(api, "POST", f"/api/analyses/{a['id']}/records/remove", {"source_id": s_user, "tool": "maigret", "record": record})[2])
+    assert [j["tool"] for j in a["sources"][0]["jobs"]] == ["blackbird"]
+    assert call(api, "POST", f"/api/analyses/{a['id']}/records/remove", {"source_id": s_user, "tool": "maigret", "record": record})[0] == 404

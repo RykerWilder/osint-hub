@@ -52,7 +52,7 @@ export default function AnalysisNew({ scans, onCreated }) {
         Results to include
         <span className="font-mono text-[12.5px] font-normal text-ink-3">{n} chosen</span>
       </h3>
-      <p className="mb-3 text-[13px] text-ink-3">You can also start empty and add results later from the analysis page.</p>
+      <p className="mb-3 text-[13px] text-ink-3">Here you take whole searches or single tools. To add only some results (for example two profiles out of twelve), open the search and tick them: “Add to analysis” appears at the bottom.</p>
       <ScanPicker scans={scans} value={picked} onChange={setPicked} />
 
       {error && (

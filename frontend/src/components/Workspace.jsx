@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Icon from './Icon.jsx'
 import StatusGlyph from './StatusGlyph.jsx'
 import ToolPane from './ToolPane.jsx'
+import AddToAnalysis from './AddToAnalysis.jsx'
+import { recordKey } from './Findings.jsx'
 import { reportUrl } from '../api.js'
 import { TYPE_ICON } from '../lib/types.js'
 import { FINISHED, JOB_STATUS, fmtClock, scanElapsed } from '../lib/format.js'
@@ -12,8 +14,10 @@ import { useNow } from '../hooks.js'
  * and, next to it, the results of the tool that is selected.
  * On narrow screens the sidebar stacks above and the tool list scrolls sideways.
  */
-export default function Workspace({ scan, typeLabel, onCancel }) {
+export default function Workspace({ scan, typeLabel, onCancel, analyses = [], onAnalysesChanged }) {
   const [tab, setTab] = useState(null)
+  // Results picked for an analysis: "tool|key" -> { tool, group, label, value, url }
+  const [picked, setPicked] = useState({})
 
   const running = scan.status === 'running'
   const now = useNow(running) + (scan.skew || 0)
@@ -25,6 +29,38 @@ export default function Workspace({ scan, typeLabel, onCancel }) {
   const active = scan.jobs.some((j) => j.id === tab) ? tab : scan.jobs[0]?.id
   const job = scan.jobs.find((j) => j.id === active)
   const tabId = (id) => `tab-${id}`
+
+  // Single results can be picked once the search is over (the server only takes finished searches)
+  const selectable = scan.status !== 'running'
+  const pickId = (tool, f) => `${tool}|${recordKey(f)}`
+  const sel = useMemo(() => {
+    if (!selectable || !job) return null
+    const prefix = `${job.tool}|`
+    const selected = new Set(Object.keys(picked).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)))
+    return {
+      selected,
+      onToggle: (f) =>
+        setPicked((p) => {
+          const id = pickId(job.tool, f)
+          const next = { ...p }
+          if (next[id]) delete next[id]
+          else next[id] = { tool: job.tool, group: f.group ?? null, label: f.label, value: f.value ?? null, url: f.url ?? null }
+          return next
+        }),
+    }
+  }, [selectable, job, picked])
+  const selectAll = (on) =>
+    setPicked((p) => {
+      const next = { ...p }
+      for (const f of job.findings) {
+        const id = pickId(job.tool, f)
+        if (on) next[id] = { tool: job.tool, group: f.group ?? null, label: f.label, value: f.value ?? null, url: f.url ?? null }
+        else delete next[id]
+      }
+      return next
+    })
+  const records = Object.values(picked)
+  const pickedByTool = records.reduce((m, r) => ({ ...m, [r.tool]: (m[r.tool] || 0) + 1 }), {})
 
   const onKeyDown = (e) => {
     const ids = scan.jobs.map((j) => j.id)
@@ -96,6 +132,11 @@ export default function Workspace({ scan, typeLabel, onCancel }) {
               >
                 <StatusGlyph status={j.status} size={14} />
                 <span className="min-w-0 flex-1 truncate">{j.tool_name}</span>
+                {pickedByTool[j.tool] > 0 && (
+                  <span className="font-mono text-[11.5px] text-signal" title={`${pickedByTool[j.tool]} selected`}>
+                    {pickedByTool[j.tool]}✓
+                  </span>
+                )}
                 <span className="count">{j.findings.length}</span>
               </button>
             ))}
@@ -104,7 +145,9 @@ export default function Workspace({ scan, typeLabel, onCancel }) {
       </aside>
 
       <section id="panel" role="tabpanel" aria-labelledby={active ? tabId(active) : undefined} className="min-w-0 xl:overflow-y-auto">
-        <div className="max-w-[1000px] p-4 sm:p-6">{job && <ToolPane key={job.id} scanId={scan.id} job={job} now={now} />}</div>
+        <div className="max-w-[1000px] p-4 sm:p-6">{job && <ToolPane key={job.id} scanId={scan.id} job={job} now={now} sel={sel} onSelectAll={selectAll} />}
+          {selectable && <AddToAnalysis scanId={scan.id} records={records} analyses={analyses} onDone={() => { setPicked({}); onAnalysesChanged?.() }} onClear={() => setPicked({})} />}
+        </div>
       </section>
     </div>
   )

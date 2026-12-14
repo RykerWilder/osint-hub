@@ -9,6 +9,18 @@ const FILTER_FROM = 30 // above this number of results the filter box appears
 export const HIGHLIGHT_GROUP = 'Highlights'
 
 // A result is "new" only if it arrived a few seconds ago: opening and closing panels does not replay the effect.
+/** Identity of a result, the same the server uses: group, label, value, url. */
+export const recordKey = (f) => JSON.stringify([f.group ?? null, f.label, f.value ?? null, f.url ?? null])
+
+function PickBox({ f, sel }) {
+  const on = sel.selected.has(recordKey(f))
+  return (
+    <button type="button" role="checkbox" aria-checked={on} aria-label={`Select ${f.label}`} onClick={() => sel.onToggle(f)} className="pick-box">
+      <Icon name="check" size={11} strokeWidth={3.4} />
+    </button>
+  )
+}
+
 const isFresh = (f) => typeof f.fresh === 'number' && Date.now() - f.fresh < FRESH_MS
 
 function ExternalLink({ url, children, className = '' }) {
@@ -26,11 +38,14 @@ function ExternalLink({ url, children, className = '' }) {
   )
 }
 
-const Row = memo(function Row({ f }) {
+const Row = memo(function Row({ f, sel, on }) {
   const link = isWebUrl(f.url)
   const fresh = isFresh(f)
   return (
-    <li className={`grid grid-cols-[minmax(6.5rem,32%)_minmax(0,1fr)] gap-x-4 border-b border-line/70 py-1.5 ${fresh ? 'fresh-row' : ''}`}>
+    <li
+      className={`grid ${sel ? 'grid-cols-[1.25rem_minmax(6.5rem,32%)_minmax(0,1fr)] gap-x-3' : 'grid-cols-[minmax(6.5rem,32%)_minmax(0,1fr)] gap-x-4'} border-b border-line/70 py-1.5 ${fresh ? 'fresh-row' : ''} ${on ? 'bg-signal/[0.06]' : ''}`}
+    >
+      {sel && <PickBox f={f} sel={sel} />}
       <span className="break-words text-[13.5px] leading-snug text-ink-2" title={f.label}>
         <DecodeText text={f.label} animate={fresh} />
       </span>
@@ -46,13 +61,14 @@ const Row = memo(function Row({ f }) {
   )
 })
 
-const Tile = memo(function Tile({ f }) {
+const Tile = memo(function Tile({ f, sel, on }) {
   const link = isWebUrl(f.url)
   const fresh = isFresh(f)
   const isMap = link && /openstreetmap\.org|google\.[a-z.]+\/maps/.test(f.url)
   return (
-    <li className={`rounded-ctl border border-line bg-surface px-3 py-2 ${fresh ? 'fresh-row' : ''}`}>
+    <li className={`rounded-ctl border bg-surface px-3 py-2 ${on ? 'border-signal/60' : 'border-line'} ${fresh ? 'fresh-row' : ''}`}>
       <p className="flex items-center gap-1.5 text-[12.5px] leading-tight text-ink-3">
+        {sel && <PickBox f={f} sel={sel} />}
         {isMap && <Icon name="pin" size={12} className="text-amber" />}
         {f.label}
         {f.tool && <span className="ml-auto font-mono text-[11.5px] text-ink-3">{f.tool}</span>}
@@ -70,11 +86,11 @@ const Tile = memo(function Tile({ f }) {
 })
 
 /** Grid of key facts (used by the file analysis and by the overview). `items` may carry a `tool` name. */
-export function HighlightGrid({ items }) {
+export function HighlightGrid({ items, sel }) {
   return (
     <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {items.map((f, i) => (
-        <Tile key={i} f={f} />
+        <Tile key={i} f={f} sel={sel} on={!!sel?.selected.has(recordKey(f))} />
       ))}
     </ul>
   )
@@ -101,7 +117,7 @@ function GroupHeading({ name, count, open, onToggle }) {
   )
 }
 
-function Group({ name, items, showName }) {
+function Group({ name, items, showName, sel }) {
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState(true)
   const collapsible = items.length > 12
@@ -111,7 +127,7 @@ function Group({ name, items, showName }) {
     return (
       <div className="mt-5 first:mt-0">
         <GroupHeading name={name} count={items.length} />
-        <HighlightGrid items={items} />
+        <HighlightGrid items={items} sel={sel} />
       </div>
     )
   }
@@ -123,7 +139,7 @@ function Group({ name, items, showName }) {
         <>
           <ul>
             {shown.map((f, i) => (
-              <Row key={i} f={f} />
+              <Row key={i} f={f} sel={sel} on={!!sel?.selected.has(recordKey(f))} />
             ))}
           </ul>
           {!all && items.length > PAGE && (
@@ -137,7 +153,8 @@ function Group({ name, items, showName }) {
   )
 }
 
-export default function Findings({ findings }) {
+/** `sel` (optional): { selected: Set of recordKey, onToggle(finding) } turns on the checkboxes. */
+export default function Findings({ findings, sel }) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const visible = useMemo(
@@ -166,7 +183,7 @@ export default function Findings({ findings }) {
         </label>
       )}
       {groups.map((g) => (
-        <Group key={g.name} name={g.name} items={g.items} showName={groups.length > 1 || g.name !== 'Results'} />
+        <Group key={g.name} name={g.name} items={g.items} showName={groups.length > 1 || g.name !== 'Results'} sel={sel} />
       ))}
       {q && visible.length === 0 && <p className="text-sm text-ink-3">No result matches the filter.</p>}
     </div>

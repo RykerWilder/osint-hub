@@ -170,6 +170,24 @@
   .chip[aria-checked="true"] .chip-box { background: var(--color-signal); border-color: var(--color-signal); }
   .chip[aria-checked="true"] .chip-box svg { opacity: 1; }
 
+  /* Checkbox to pick a single result for an analysis */
+  .pick-box {
+    display: inline-flex;
+    width: 1rem;
+    height: 1rem;
+    margin-top: 0.15rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-ink-3);
+    border-radius: 2px;
+    color: #04140c;
+  }
+  .pick-box svg { opacity: 0; }
+  .pick-box:hover { border-color: var(--color-signal); }
+  .pick-box[aria-checked="true"] { background: var(--color-signal); border-color: var(--color-signal); }
+  .pick-box[aria-checked="true"] svg { opacity: 1; }
+
   /* Tool cards on a category page: the whole card is the on/off switch */
   .tool-card {
     display: flex;

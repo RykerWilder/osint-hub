@@ -141,7 +141,16 @@ export default function App() {
 
   let view
   if (scan) {
-    view = <Workspace key={scan.id} scan={scan} typeLabel={typeLabels[scan.type] || scan.type} onCancel={() => cancelScan(scan.id).catch(() => {})} />
+    view = (
+      <Workspace
+        key={scan.id}
+        scan={scan}
+        typeLabel={typeLabels[scan.type] || scan.type}
+        onCancel={() => cancelScan(scan.id).catch(() => {})}
+        analyses={analyses}
+        onAnalysesChanged={refreshAnalyses}
+      />
+    )
   } else if (scanId && streamError) {
     view = (
       <div className="p-4 sm:p-6">
