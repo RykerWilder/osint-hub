@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import { TYPE_ICON } from '../lib/types.js'
 
@@ -132,7 +132,84 @@ export default function EntityGraph({ analysis, onPivot, searchable }) {
   const [hover, setHover] = useState(null)
   const [selected, setSelected] = useState(null)
   const { nodes, edges, hidden } = useMemo(() => buildGraph(analysis, onlyShared), [analysis, onlyShared])
-  const pos = useMemo(() => layout(nodes, edges), [nodes, edges])
+  const auto = useMemo(() => layout(nodes, edges), [nodes, edges])
+  // Positions moved by hand and the view (pan and zoom): both start again when the graph changes
+  const [moved, setMoved] = useState({})
+  const [view, setView] = useState({ x: 0, y: 0, k: 1 })
+  const [dragging, setDragging] = useState(null)
+  const svgRef = useRef(null)
+  const drag = useRef(null)
+  const viewRef = useRef(view)
+  viewRef.current = view
+  useEffect(() => {
+    setMoved({})
+    setView({ x: 0, y: 0, k: 1 })
+  }, [auto])
+  const pos = useMemo(() => ({ ...auto, ...moved }), [auto, moved])
+
+  // Point of the drawing (viewBox units) under the mouse
+  const svgPoint = (ev) => {
+    const svg = svgRef.current
+    const m = svg.getScreenCTM()
+    if (!m) return { x: 0, y: 0 }
+    const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse())
+    return { x: pt.x, y: pt.y }
+  }
+  const zoomAt = (cx, cy, factor) =>
+    setView((v) => {
+      const k = Math.max(0.4, Math.min(4, v.k * factor))
+      const f = k / v.k
+      return { k, x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f }
+    })
+
+  // The wheel zooms around the mouse; a native listener so the page does not scroll at the same time
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const onWheel = (ev) => {
+      ev.preventDefault()
+      const p = svgPoint(ev)
+      zoomAt(p.x, p.y, Math.exp(-ev.deltaY * 0.0015))
+    }
+    svg.addEventListener('wheel', onWheel, { passive: false })
+    return () => svg.removeEventListener('wheel', onWheel)
+  })
+
+  const onPointerDown = (ev, nodeId) => {
+    if (ev.button !== 0) return
+    ev.stopPropagation()
+    const p = svgPoint(ev)
+    const v = viewRef.current
+    if (nodeId) {
+      const np = pos[nodeId]
+      drag.current = { kind: 'node', id: nodeId, ox: (p.x - v.x) / v.k - np.x, oy: (p.y - v.y) / v.k - np.y, sx: p.x, sy: p.y, moved: false }
+    } else {
+      drag.current = { kind: 'pan', sx: p.x, sy: p.y, vx: v.x, vy: v.y, moved: false }
+    }
+    svgRef.current.setPointerCapture(ev.pointerId)
+    setDragging(drag.current.kind)
+  }
+  const onPointerMove = (ev) => {
+    const d = drag.current
+    if (!d) return
+    const p = svgPoint(ev)
+    if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) < 3) return
+    d.moved = true
+    if (d.kind === 'node') {
+      const v = viewRef.current
+      setMoved((m) => ({ ...m, [d.id]: { x: (p.x - v.x) / v.k - d.ox, y: (p.y - v.y) / v.k - d.oy } }))
+    } else {
+      setView((v) => ({ ...v, x: d.vx + p.x - d.sx, y: d.vy + p.y - d.sy }))
+    }
+  }
+  const onPointerUp = () => {
+    const d = drag.current
+    drag.current = null
+    setDragging(null)
+    if (!d || d.moved) return
+    if (d.kind === 'node') setSelected((cur) => (cur === d.id ? null : d.id))
+    else setSelected(null)
+  }
 
   if (nodes.length < 2) {
     return <p className="text-[14px] text-ink-3">The graph appears once the searches in this analysis have results.</p>
@@ -149,12 +226,38 @@ export default function EntityGraph({ analysis, onPivot, searchable }) {
         <Legend color={COLOR.platform} label="Account" />
         <Legend color={COLOR.entity} label="Found in the results" />
         <Legend color={COLOR.shared} label="In common" ring />
-        <label className="ml-auto flex cursor-pointer items-center gap-1.5">
+        <span className="ml-auto inline-flex items-center gap-1">
+          <button type="button" className="btn px-2 py-0.5 text-[13px]" onClick={() => zoomAt(W / 2, H / 2, 1.25)} aria-label="Zoom in">+</button>
+          <button type="button" className="btn px-2 py-0.5 text-[13px]" onClick={() => zoomAt(W / 2, H / 2, 0.8)} aria-label="Zoom out">−</button>
+          <button
+            type="button"
+            className="btn px-2 py-0.5 text-[12.5px]"
+            onClick={() => {
+              setMoved({})
+              setView({ x: 0, y: 0, k: 1 })
+            }}
+            title="Put the nodes and the view back as they were"
+          >
+            Reset
+          </button>
+        </span>
+        <label className="flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" checked={onlyShared} onChange={(e) => setOnlyShared(e.target.checked)} className="accent-[#4ee6a1]" />
           Only entities in common
         </label>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full select-none" role="img" aria-label="Graph of the entities and their links" onClick={() => setSelected(null)}>
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${W} ${H}`}
+        className={`block h-auto w-full touch-none select-none ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        role="img"
+        aria-label="Graph of the entities and their links"
+        onPointerDown={(ev) => onPointerDown(ev, null)}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
         {edges.map((e, i) => {
           const a = pos[e.a]
           const b = pos[e.b]
@@ -183,13 +286,10 @@ export default function EntityGraph({ analysis, onPivot, searchable }) {
               key={n.id}
               transform={`translate(${p.x},${p.y})`}
               opacity={dim ? 0.25 : 1}
-              className="cursor-pointer"
-              onMouseEnter={() => setHover(n.id)}
+              className={dragging ? 'cursor-grabbing' : 'cursor-pointer'}
+              onMouseEnter={() => !drag.current && setHover(n.id)}
               onMouseLeave={() => setHover(null)}
-              onClick={(ev) => {
-                ev.stopPropagation()
-                setSelected(selected === n.id ? null : n.id)
-              }}
+              onPointerDown={(ev) => onPointerDown(ev, n.id)}
             >
               {n.shared && <circle r={r + 4} fill="none" stroke={COLOR.shared} strokeWidth={1.6} />}
               <circle r={r} fill={fill} fillOpacity={n.kind === 'target' ? 1 : 0.9} stroke="#0c1215" strokeWidth={2} />
@@ -210,6 +310,7 @@ export default function EntityGraph({ analysis, onPivot, searchable }) {
             </g>
           )
         })}
+        </g>
       </svg>
       <div className="flex min-h-11 flex-wrap items-center gap-3 border-t border-line px-3 py-2 text-[13px]">
         {sel ? (
@@ -233,7 +334,7 @@ export default function EntityGraph({ analysis, onPivot, searchable }) {
           </>
         ) : (
           <span className="text-ink-3">
-            Click a node to see what it is.{hidden > 0 && ` ${hidden} less relevant ${hidden === 1 ? 'entity is' : 'entities are'} not drawn: see the full list below.`}
+            Click a node to see what it is. Drag the nodes or the background to move them, use the wheel to zoom.{hidden > 0 && ` ${hidden} less relevant ${hidden === 1 ? 'entity is' : 'entities are'} not drawn: see the full list below.`}
           </span>
         )}
       </div>
