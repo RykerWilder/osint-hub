@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Icon from './Icon.jsx'
 import ErrorState from './ErrorState.jsx'
+import EntityGraph from './EntityGraph.jsx'
 import ScanPicker, { pickedToSources } from './ScanPicker.jsx'
 import { addAnalysisSources, analysisReportUrl, deleteAnalysis, getAnalysis, removeAnalysisRecord, removeAnalysisSource, updateAnalysis } from '../api.js'
 import { TYPE_ICON } from '../lib/types.js'
@@ -13,15 +14,6 @@ const STRENGTH = {
   strong: { label: 'Strong', cls: 'text-signal border-signal/60' },
   medium: { label: 'Likely', cls: 'text-amber border-amber/60' },
   weak: { label: 'Possible', cls: 'text-ink-2 border-line-strong' },
-}
-
-function Stat({ label, value }) {
-  return (
-    <div className="rounded-ctl border border-line bg-surface px-4 py-3">
-      <p className="font-mono text-[22px] font-medium tabular-nums">{value}</p>
-      <p className="text-[13px] text-ink-3">{label}</p>
-    </div>
-  )
 }
 
 function SourceChip({ source }) {
@@ -59,7 +51,7 @@ function Section({ title, count, children, aside }) {
   )
 }
 
-/** Page of one analysis: the links found between its sources, shared platforms, every entity, the sources and notes. */
+/** Page of one analysis: the accounts found for each searched value, a graph of the entities, the links, the sources and notes. */
 export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
   const [a, setA] = useState(null)
   const [error, setError] = useState(null)
@@ -124,8 +116,6 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
   const shownEntities = c.entities.filter(
     (e) => (entityType === 'all' || e.type === entityType) && (!entityQuery.trim() || e.value.includes(entityQuery.trim().toLowerCase())),
   )
-  const platformSources = a.sources.filter((s) => c.platforms.some((p) => p.hits.some((h) => h.source === s.id)))
-  const platformsShown = c.platforms.filter((p) => p.hits.length >= 2).concat(c.platforms.filter((p) => p.hits.length < 2))
   const knownScan = new Set(scans.map((s) => s.id))
   const nPicked = Object.keys(picked).length
 
@@ -165,7 +155,7 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
             </h2>
           )}
           <p className="mt-1 text-[13px] text-ink-3">
-            Created {fmtDate(a.created_at)}, updated {fmtDate(a.updated_at)}
+            {a.sources.length} {a.sources.length === 1 ? 'search' : 'searches'} · {c.platforms.length} {c.platforms.length === 1 ? 'account' : 'accounts'} · {c.entities.length} {c.entities.length === 1 ? 'entity' : 'entities'} · updated {fmtDate(a.updated_at)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -222,121 +212,100 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
         </div>
       )}
 
-      {/* ---- numbers */}
-      <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label={a.sources.length === 1 ? 'search' : 'searches'} value={a.sources.length} />
-        <Stat label={c.stats.links === 1 ? 'link found' : 'links found'} value={c.stats.links} />
-        <Stat label="entities" value={c.stats.entities} />
-        <Stat label="platforms in common" value={c.stats.shared_platforms} />
-      </div>
-
-      {a.sources.length < 2 && (
-        <p className="mt-4 flex items-start gap-2 rounded-ctl border border-line-strong bg-surface p-3 text-[14px] text-ink-2">
-          <Icon name="link" size={16} className="mt-0.5 shrink-0 text-signal" />
-          Links show up when the analysis holds at least two searches. Add the results of another search, for example the IP or the phone number found in these results.
-        </p>
+      {a.sources.length === 0 && !adding && (
+        <div className="mt-8 rounded-ctl border border-dashed border-line-strong p-8 text-center">
+          <p className="text-[15px]">This analysis is empty.</p>
+          <p className="mt-1 text-[13.5px] text-ink-3">Add one or more searches from the history: the accounts and the graph appear here.</p>
+          <button type="button" className="btn btn-primary mt-4" onClick={() => setAdding(true)}>
+            <Icon name="plus" size={15} />
+            Add results
+          </button>
+        </div>
       )}
 
-      {/* ---- links */}
-      <Section title="Links found" count={c.links.length}>
-        {c.links.length === 0 ? (
-          <p className="text-[14px] text-ink-3">No links between the searches yet.</p>
-        ) : (
-          <ul className="grid gap-2">
+      {/* ---- accounts: where each searched value is registered */}
+      {a.sources.length > 0 && (
+        <Section title="Accounts found" count={c.platforms.length} aside={<p className="text-[13px] text-ink-3">Platforms and services where each value is registered</p>}>
+          <div className="grid gap-3">
+            {a.sources.map((s) => {
+              const own = c.platforms.filter((p) => p.hits.some((h) => h.source === s.id))
+              return (
+                <div key={s.id} className="rounded-ctl border border-line bg-surface p-3.5">
+                  <div className="mb-2.5 flex flex-wrap items-center gap-2">
+                    <Icon name={TYPE_ICON[s.type] || 'search'} size={16} className="text-ink-2" />
+                    <span className="break-all font-mono text-[15px]">{s.target}</span>
+                    <span className="text-[13px] text-ink-3">
+                      {own.length ? `${own.length} ${own.length === 1 ? 'account' : 'accounts'}` : 'no account found'}
+                    </span>
+                  </div>
+                  {own.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {own.map((p) => {
+                        const h = p.hits.find((x) => x.source === s.id)
+                        const common = p.hits.length > 1
+                        const cls = `inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 text-[13px] ${common ? 'border-amber/60 text-amber' : 'border-line-strong text-ink'}`
+                        const title = `${h.tool_name}${common ? ', also found from other searches' : ''}`
+                        return isWebUrl(h.url) ? (
+                          <a key={p.key} href={h.url} target="_blank" rel="noopener noreferrer" className={`${cls} hover:border-signal hover:text-signal`} title={`${title}: ${shortUrl(h.url)}`}>
+                            {p.label}
+                            <Icon name="external" size={11} className="opacity-60" />
+                          </a>
+                        ) : (
+                          <span key={p.key} className={cls} title={title}>
+                            {p.label}
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {c.stats.shared_platforms > 0 && (
+            <p className="mt-2 text-[12.5px] text-ink-3">
+              <span className="text-amber">Amber</span>: the same platform was found from more than one search, it may be the same account.
+            </p>
+          )}
+        </Section>
+      )}
+
+      {/* ---- graph */}
+      {a.sources.length > 0 && (
+        <Section title="Graph" aside={<p className="text-[13px] text-ink-3">How the searched values, accounts and entities connect</p>}>
+          <EntityGraph analysis={a} onPivot={onPivot} searchable={SEARCHABLE} />
+        </Section>
+      )}
+
+      {/* ---- links between the searches, one line each */}
+      {c.links.length > 0 && (
+        <Section title="Links" count={c.links.length}>
+          <ul className="divide-y divide-line rounded-ctl border border-line">
             {c.links.map((l, i) => {
               const st = STRENGTH[l.strength]
               return (
-                <li key={i} className="rounded-ctl border border-line bg-surface p-3.5">
-                  <div className="flex flex-wrap items-start gap-3">
-                    <span className={`mt-0.5 shrink-0 rounded-[2px] border px-1.5 font-mono text-[11.5px] uppercase leading-5 tracking-wide ${st.cls}`}>{st.label}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[15px]">
-                        {l.entity ? (
-                          <>
-                            <Icon name={ENTITY_ICON[l.entity.type]} size={15} className="shrink-0 text-ink-2" />
-                            <span className="break-all">{l.entity.display}</span>
-                            {l.related && (
-                              <>
-                                <Icon name="link" size={13} className="text-ink-3" />
-                                <Icon name={ENTITY_ICON[l.related.type]} size={15} className="shrink-0 text-ink-2" />
-                                <span className="break-all">{l.related.display}</span>
-                              </>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            <Icon name="user" size={15} className="shrink-0 text-ink-2" />
-                            Account on {l.platform_label}
-                          </>
-                        )}
-                      </p>
-                      <p className="mt-1 text-[13.5px] text-ink-2">{l.reason}</p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {l.sources.map((sid) => (
-                          <SourceChip key={sid} source={sourcesById[sid]} />
-                        ))}
-                      </div>
-                    </div>
-                    {l.entity && <PivotButton entity={l.entity} targets={targets} onPivot={onPivot} />}
-                  </div>
+                <li key={i} className="flex items-center gap-3 px-3 py-2">
+                  <span className={`shrink-0 rounded-[2px] border px-1.5 font-mono text-[11px] uppercase leading-5 tracking-wide ${st.cls}`}>{st.label}</span>
+                  <span className="min-w-0 flex-1 text-[13.5px] text-ink-2" title={l.reason}>
+                    {l.reason}
+                  </span>
+                  {l.entity && <PivotButton entity={l.entity} targets={targets} onPivot={onPivot} />}
                 </li>
               )
             })}
           </ul>
-        )}
-      </Section>
-
-      {/* ---- platforms */}
-      {c.platforms.length > 0 && (
-        <Section title="Platforms" count={c.platforms.length} aside={<p className="text-[13px] text-ink-3">Where an account was found, starting from each search</p>}>
-          <div className="overflow-x-auto rounded-ctl border border-line">
-            <table className="w-full min-w-[480px] border-collapse text-[13.5px]">
-              <thead>
-                <tr className="border-b border-line bg-surface text-left">
-                  <th className="px-3 py-2 font-medium">Platform</th>
-                  {platformSources.map((s) => (
-                    <th key={s.id} className="px-3 py-2 font-normal">
-                      <SourceChip source={s} />
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {platformsShown.map((p) => (
-                  <tr key={p.key} className={`border-b border-line last:border-0 ${p.hits.length >= 2 ? 'bg-raised/50' : ''}`}>
-                    <td className="px-3 py-1.5">
-                      {p.label}
-                      {p.hits.length >= 2 && <span className="ml-2 text-[12px] text-amber">in common</span>}
-                    </td>
-                    {platformSources.map((s) => {
-                      const h = p.hits.find((x) => x.source === s.id)
-                      return (
-                        <td key={s.id} className="px-3 py-1.5">
-                          {h ? (
-                            isWebUrl(h.url) ? (
-                              <a href={h.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-signal hover:underline" title={`${h.tool_name}: ${shortUrl(h.url)}`}>
-                                <Icon name="check" size={14} strokeWidth={2.6} />
-                                <Icon name="external" size={12} />
-                              </a>
-                            ) : (
-                              <Icon name="check" size={14} strokeWidth={2.6} className="text-signal" />
-                            )
-                          ) : (
-                            <span className="text-ink-3">·</span>
-                          )}
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </Section>
       )}
 
-      {/* ---- entities */}
-      <Section title="Entities" count={c.entities.length} aside={<p className="text-[13px] text-ink-3">Everything recognised in the results</p>}>
+      {/* ---- entities (folded: the graph already shows the important ones) */}
+      {c.entities.length > 0 && (
+      <details className="group mt-9">
+        <summary className="flex cursor-pointer list-none items-baseline gap-2 text-[16px] font-semibold">
+          <Icon name="chevron" size={14} className="self-center text-ink-3 transition-transform group-open:rotate-180" />
+          All entities
+          <span className="font-mono text-[13px] font-normal text-ink-3">{c.entities.length}</span>
+        </summary>
+        <div className="mt-3">
         <div className="mb-3 flex flex-col gap-2 sm:flex-row">
           <label className="prompt min-h-10 flex-1">
             <span className="flex items-center pl-3 text-ink-3">
@@ -408,9 +377,12 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
           </ul>
         )}
         {shownEntities.length > 400 && <p className="mt-2 text-[13px] text-ink-3">Showing 400 of {shownEntities.length}. Use the filter to narrow the list.</p>}
-      </Section>
+        </div>
+      </details>
+      )}
 
       {/* ---- sources */}
+      {a.sources.length > 0 && (
       <Section title="Searches in this analysis" count={a.sources.length}>
         {a.sources.length === 0 ? (
           <p className="text-[14px] text-ink-3">The analysis is empty. Use “Add results” to bring in searches from the history.</p>
@@ -483,8 +455,9 @@ export default function AnalysisPage({ id, scans, onChanged, onPivot }) {
             })}
           </ul>
         )}
-        <p className="mt-2 text-[12.5px] text-ink-3">Click a search to see its results one by one and remove the ones you do not need. The analysis keeps its own copy of these results: deleting a search from the history does not change it.</p>
+        <p className="mt-2 text-[12.5px] text-ink-3">Click a search to review its results and remove the ones you do not need.</p>
       </Section>
+      )}
 
       {/* ---- notes */}
       <Section title="Notes">
