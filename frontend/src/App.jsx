@@ -7,7 +7,8 @@ import CommandBar from './components/CommandBar.jsx'
 import Workspace from './components/Workspace.jsx'
 import ErrorState from './components/ErrorState.jsx'
 import DropOverlay from './components/DropOverlay.jsx'
-import { cancelScan, createScan, deleteScan, getMeta, listAnalyses, listScans, uploadScan } from './api.js'
+import Toasts from './components/Toasts.jsx'
+import { cancelScan, clearScans, createScan, deleteScan, getMeta, listAnalyses, listScans, uploadScan } from './api.js'
 import { openCategory, openScan, useFileDrop, useRoute, useScanStream } from './hooks.js'
 import { CATEGORY_IDS, DEFAULT_CATEGORY, DEFAULT_TYPES } from './lib/types.js'
 
@@ -24,6 +25,9 @@ export default function App() {
   const [progress, setProgress] = useState(null)
   const [formError, setFormError] = useState(null)
   const submitted = useRef(null) // the search started from the command bar: { id, target, file }
+  const [toasts, setToasts] = useState([])
+  const lastStatus = useRef({}) // scan id -> status seen last time the history was read
+  const lastScanFor = useRef({}) // category -> last search opened in it
 
   const route = useRoute()
   const scanId = route.scanId
@@ -61,6 +65,41 @@ export default function App() {
       refreshAnalyses()
     }
   }, [route.page, route.analysisId, refreshScans, refreshAnalyses])
+
+  // Searches keep running on the server whatever page is open. While one is running the history is
+  // read again every few seconds, so the sidebar stays up to date and the end of each search is noticed.
+  const anyRunning = scans.some((s) => s.status === 'running')
+  useEffect(() => {
+    if (!anyRunning) return undefined
+    const t = setInterval(refreshScans, 3000)
+    return () => clearInterval(t)
+  }, [anyRunning, refreshScans])
+
+  // A search seen running and now over: a notification with a link to its results,
+  // unless its results are already on screen
+  useEffect(() => {
+    const before = lastStatus.current
+    const ended = scans.filter((s) => before[s.id] === 'running' && s.status !== 'running' && s.id !== scanId)
+    lastStatus.current = Object.fromEntries(scans.map((s) => [s.id, s.status]))
+    if (ended.length) {
+      setToasts((list) => [
+        ...list.filter((t) => !ended.some((e) => e.id === t.id)),
+        ...ended.map((s) => ({ id: s.id, target: s.target, type: s.type, status: s.status, count: s.findings_count })),
+      ])
+    }
+  }, [scans, scanId])
+  const closeToast = useCallback((id) => setToasts((list) => list.filter((t) => t.id !== id)), [])
+
+  // Remember the search open in each category; going back to that category while it is still running reopens it
+  useEffect(() => {
+    if (scan?.id && scan.type) lastScanFor.current[scan.type] = scan.id
+  }, [scan?.id, scan?.type])
+  useEffect(() => {
+    if (route.page !== 'category') return
+    const id = lastScanFor.current[route.category]
+    if (id && scans.some((s) => s.id === id && s.status === 'running')) window.location.replace(`#/scan/${id}`)
+  }, [route.page, route.category, scans])
+  const runningTypes = useMemo(() => new Set(scans.filter((s) => s.status === 'running').map((s) => s.type)), [scans])
 
   // Refresh the history when a search changes state (started, finished, stopped)
   useEffect(() => {
@@ -135,6 +174,17 @@ export default function App() {
     }
     if (id === scanId) openCategory(category)
     refreshScans()
+  }
+
+  const clearHistory = async () => {
+    try {
+      await clearScans()
+    } finally {
+      lastScanFor.current = {}
+      setToasts([])
+      if (scanId) openCategory(category)
+      refreshScans()
+    }
   }
 
   const message = (text) => <p className="p-4 font-mono text-sm text-ink-3 sm:p-6">{text}</p>
@@ -222,9 +272,12 @@ export default function App() {
         typeLabels={typeLabels}
         onOpen={openScan}
         onDelete={remove}
+        onClear={clearHistory}
+        runningTypes={runningTypes}
       />
       <div className={`flex min-w-0 flex-1 flex-col lg:min-h-0 ${scanId ? 'lg:overflow-y-auto xl:overflow-hidden' : ''}`}>{body}</div>
       {dragging && <DropOverlay maxMb={maxMb} />}
+      <Toasts toasts={toasts} onClose={closeToast} />
     </div>
   )
 }

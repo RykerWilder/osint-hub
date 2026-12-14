@@ -179,6 +179,13 @@ class ScanManager:
         self.emit(scan, "end", {})
         await asyncio.to_thread(self.store.delete, scan.id)
 
+    async def delete_all(self) -> int:
+        """Empties the history: stops the searches still running and deletes every search."""
+        scans = list(self.scans.values())
+        for scan in scans:
+            await self.delete_scan(scan)
+        return len(scans)
+
     # ------------------------------------------------------------------ internals
     def _discard_input(self, scan: Scan) -> None:
         """Deletes the uploaded file (and its dedicated folder) as soon as it is no longer needed."""

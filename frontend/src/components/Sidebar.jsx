@@ -8,7 +8,7 @@ import { CATEGORIES, TYPE_ICON } from '../lib/types.js'
  * with its tools. On desktop it is a column on the left; on narrow screens it becomes a bar on top
  * with the categories in a row that scrolls sideways.
  */
-export default function Sidebar({ name, tools, page, category, analyses = [], analysisId, activeId, ...history }) {
+export default function Sidebar({ name, tools, page, category, analyses = [], analysisId, activeId, runningTypes, ...history }) {
   const countFor = (id) => (tools || []).filter((t) => t.accepts.includes(id)).length
 
   return (
@@ -54,6 +54,12 @@ export default function Sidebar({ name, tools, page, category, analyses = [], an
                 >
                   <Icon name={TYPE_ICON[c.id]} size={16} className="shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                  {runningTypes?.has(c.id) && (
+                    <span className="relative flex h-2 w-2 shrink-0" title="A search is running">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber opacity-60" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-amber" />
+                    </span>
+                  )}
                   {tools && <span className="count">{n}</span>}
                 </a>
               </li>

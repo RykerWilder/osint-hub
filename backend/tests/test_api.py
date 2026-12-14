@@ -164,6 +164,20 @@ def test_cancel_over_http(api):
     assert events[-1][0] == "end"
 
 
+def test_clear_history(api):
+    server = api
+    ids = []
+    for target in ("slow", "johndoe"):
+        status, _, body = call(server, "POST", "/api/scans", {"type": "username", "target": target, "tools": ["blackbird"]})
+        assert status == 201 or status == 200, body
+        ids.append(json.loads(body)["id"])
+    status, _, body = call(server, "DELETE", "/api/scans")
+    assert status == 200 and json.loads(body)["deleted"] >= 2
+    assert json.loads(call(server, "GET", "/api/scans")[2]) == []
+    for sid in ids:
+        assert call(server, "GET", f"/api/scans/{sid}")[0] == 404
+
+
 def upload(base, query, data, content_type="application/octet-stream"):
     req = urllib.request.Request(base + "/api/scans/file" + query, data=data, method="POST", headers={"Content-Type": content_type})
     try:

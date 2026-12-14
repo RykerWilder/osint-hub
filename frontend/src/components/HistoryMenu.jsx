@@ -5,15 +5,18 @@ import { fmtDate } from '../lib/format.js'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export default function HistoryMenu({ scans, activeId, typeLabels, onOpen, onDelete, wide = false }) {
+export default function HistoryMenu({ scans, activeId, typeLabels, onOpen, onDelete, onClear, wide = false }) {
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState(null)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const panel = useRef(null)
   const trigger = useRef(null)
 
   const close = () => {
     setOpen(false)
     setConfirm(null)
+    setConfirmClear(false)
     trigger.current?.focus()
   }
 
@@ -63,10 +66,45 @@ export default function HistoryMenu({ scans, activeId, typeLabels, onOpen, onDel
           >
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <h2 className="text-[16px] font-semibold">History</h2>
+              {scans.length > 0 && onClear && !confirmClear && (
+                <button type="button" className="btn btn-danger ml-auto mr-2 px-2 py-1 text-[12.5px]" onClick={() => setConfirmClear(true)}>
+                  <Icon name="trash" size={13} />
+                  Clear all
+                </button>
+              )}
               <button type="button" className="rounded-ctl p-1.5 text-ink-3 hover:bg-raised hover:text-ink" aria-label="Close history" onClick={close}>
                 <Icon name="x" size={18} />
               </button>
             </div>
+            {confirmClear && (
+              <div role="alert" className="animate-pop border-b border-line bg-raised/60 px-5 py-3">
+                <p className="text-[13.5px]">
+                  {scans.length === 1 ? 'Delete the search in the history?' : `Delete all ${scans.length} searches?`} Searches still running are stopped. Analyses keep their own copy of the results.
+                </p>
+                <div className="mt-2.5 flex gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-danger border-bad px-2.5 py-1 text-[13px]"
+                    autoFocus
+                    disabled={clearing}
+                    onClick={async () => {
+                      setClearing(true)
+                      try {
+                        await onClear()
+                      } finally {
+                        setClearing(false)
+                        setConfirmClear(false)
+                      }
+                    }}
+                  >
+                    {clearing ? 'Deleting…' : 'Delete all'}
+                  </button>
+                  <button type="button" className="btn px-2.5 py-1 text-[13px]" onClick={() => setConfirmClear(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             {scans.length === 0 ? (
               <p className="px-5 py-6 text-sm text-ink-2">Finished searches will show up here, with their results.</p>
             ) : (

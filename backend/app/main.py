@@ -121,6 +121,12 @@ async def scans_list(request: Request) -> Response:
     return JSONResponse([s.summary() for s in _manager(request).list()])
 
 
+async def scans_clear(request: Request) -> Response:
+    """Deletes the whole history in one go. Analyses keep their own copy of the results."""
+    deleted = await _manager(request).delete_all()
+    return JSONResponse({"deleted": deleted})
+
+
 async def scans_create(request: Request) -> Response:
     body = await _json_body(request)
     type_ = body.get("type")
@@ -383,6 +389,7 @@ routes = [
     Route("/api/tools", tools_list),
     Route("/api/scans", scans_list, methods=["GET"]),
     Route("/api/scans", scans_create, methods=["POST"]),
+    Route("/api/scans", scans_clear, methods=["DELETE"]),
     Route("/api/scans/file", scans_upload, methods=["POST"]),
     Route("/api/scans/{scan_id}", scan_detail, methods=["GET", "DELETE"]),
     Route("/api/scans/{scan_id}/cancel", scan_cancel, methods=["POST"]),

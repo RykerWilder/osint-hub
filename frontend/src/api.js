@@ -55,6 +55,7 @@ export function uploadScan(file, { tools, onProgress } = {}) {
 
 export const cancelScan = (id) => request(`/api/scans/${id}/cancel`, { method: 'POST' })
 export const deleteScan = (id) => request(`/api/scans/${id}`, { method: 'DELETE' })
+export const clearScans = () => request('/api/scans', { method: 'DELETE' })
 
 export const reportUrl = (scanId, jobId) =>
   jobId ? `/api/scans/${scanId}/jobs/${jobId}/report.txt` : `/api/scans/${scanId}/report.txt`

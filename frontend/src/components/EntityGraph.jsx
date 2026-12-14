@@ -257,6 +257,15 @@ export default function EntityGraph({ analysis, onPivot, searchable }) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
+        <defs>
+          {/* Chequered background: it moves and zooms with the graph */}
+          <pattern id="graph-checks" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+            <rect width="40" height="40" fill="#111a1e" />
+            <rect width="20" height="20" fill="#152227" />
+            <rect x="20" y="20" width="20" height="20" fill="#152227" />
+          </pattern>
+        </defs>
+        <rect width={W} height={H} fill="url(#graph-checks)" />
         <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
         {edges.map((e, i) => {
           const a = pos[e.a]
@@ -302,7 +311,7 @@ export default function EntityGraph({ analysis, onPivot, searchable }) {
                 fontWeight={n.kind === 'target' ? 600 : 400}
                 paintOrder="stroke"
                 stroke="#111a1e"
-                strokeWidth={3}
+                strokeWidth={3.5}
               >
                 {shorten(n.label, n.kind === 'target' ? 30 : 22)}
               </text>
