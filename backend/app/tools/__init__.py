@@ -12,6 +12,7 @@ from .dns_records import DnsRecords
 from .email_basic import EmailBasic
 from .exiftool import ExifTool
 from .filehash import FileHash
+from .gitleaks import Gitleaks
 from .holehe import Holehe
 from .ignorant import Ignorant
 from .instaloader import Instaloader
@@ -36,6 +37,7 @@ TOOLS: tuple[Tool, ...] = (
     ExifTool(),
     FileHash(),
     TruffleHog(),
+    Gitleaks(),
     Instaloader(),
 )
 REGISTRY: dict[str, Tool] = {t.id: t for t in TOOLS}

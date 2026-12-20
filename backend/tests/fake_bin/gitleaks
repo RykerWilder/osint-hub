@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Fake Gitleaks: `gitleaks git <repo> ... --report-path <file>` writes a JSON report.
+
+The fake clone (see the tests) leaves the repository URL in <repo>/URL: the report depends on it."""
+import json
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+print("ARGS=" + json.dumps(args), flush=True)
+repo = Path(args[1])
+report = Path(args[args.index("--report-path") + 1])
+url = (repo / "URL").read_text().strip()
+
+if url.endswith("/broken"):
+    print("5:30PM ERR failed to scan Git repository error=\"bad object\"", flush=True)
+    sys.exit(1)
+
+
+def leak(rule, secret, file, line, commit, **kw):
+    return {
+        "RuleID": rule, "Description": "desc", "StartLine": line, "EndLine": line, "StartColumn": 1, "EndColumn": 9,
+        "Match": f"key = {secret}", "Secret": secret, "File": file, "SymlinkFile": "", "Commit": commit,
+        "Entropy": 4.12, "Author": "Dev One", "Email": "dev@acme.example", "Date": "2024-05-01T10:00:00Z",
+        "Message": "add config\n\nmore text", "Tags": [], "Fingerprint": f"{commit}:{file}:{rule}:{line}", **kw,
+    }
+
+
+leaks = []
+if not url.endswith("/clean"):
+    leaks = [
+        leak("aws-access-token", "AKIAEXAMPLEKEY000001", "deploy/settings.py", 12, "bbbbbbbbbbbbbbbb",
+             Link=f"{url}/blob/bbbbbbbbbbbbbbbb/deploy/settings.py#L12"),
+        leak("aws-access-token", "AKIAEXAMPLEKEY000001", "deploy/settings.py", 10, "aaaaaaaaaaaaaaaa"),
+        leak("generic-api-key", "s3cr3tvalue1234567890", "app.env", 3, "aaaaaaaaaaaaaaaa"),
+    ]
+report.write_text(json.dumps(leaks))
+print("5:30PM INF 2 commits scanned.", flush=True)
+print(f"5:30PM {'WRN leaks found: ' + str(len(leaks)) if leaks else 'INF no leaks found'}", flush=True)

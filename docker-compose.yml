@@ -12,7 +12,7 @@ services:
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
       # Optional: Numverify key for PhoneInfoga (carrier and line type).
       NUMVERIFY_API_KEY: ${NUMVERIFY_API_KEY:-}
-      # Optional: GitHub token for TruffleHog (higher rate limits when scanning a whole organization).
+      # Optional: GitHub token for TruffleHog and Gitleaks (higher rate limits when scanning a whole organization).
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       # Optional: "sessionid" cookie of an Instagram account for Instaloader (more posts, places, private profiles you follow).
       INSTAGRAM_SESSIONID: ${INSTAGRAM_SESSIONID:-}

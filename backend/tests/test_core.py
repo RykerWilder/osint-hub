@@ -663,6 +663,115 @@ def test_trufflehog_offline_and_errors(tmp_path):
     assert job.status == "error" and "repository not found" in job.error
 
 
+# ------------------------------------------------------------------ Gitleaks (repository secrets)
+def run_gitleaks(tmp_path, monkeypatch, target, options=None, repos=None):
+    """Runs Gitleaks with a fake clone (no network) and, for organizations, a fake GitHub API."""
+    from app.tools import gitleaks
+
+    async def fake_clone(ctx, url, dest):
+        ctx.log(f"$ git clone {url}")
+        if url.endswith("/missing"):
+            return "repository not found or private"
+        dest.mkdir()
+        (dest / "URL").write_text(url)
+        return None
+
+    async def fake_api(url, **kw):
+        fake_api.calls.append((url, kw.get("headers", {})))
+        if "/users/nobody/" in url:
+            return 404, {"message": "Not Found"}
+        return 200, repos or []
+
+    fake_api.calls = []
+    monkeypatch.setattr(gitleaks, "clone_repo", fake_clone)
+    monkeypatch.setattr(gitleaks, "http_get_json", fake_api)
+
+    async def go():
+        m = make_manager(tmp_path)
+        scan = await m.create_scan(target, "repo", ["gitleaks"], {"gitleaks": options or {}})
+        await wait_done(scan)
+        return scan
+
+    return asyncio.run(go()).jobs[0], fake_api.calls
+
+
+def test_gitleaks_parse_report():
+    from app.tools.gitleaks import parse_report
+
+    items = [
+        {"RuleID": "aws-access-token", "Secret": "AKIAEXAMPLEKEY000001", "File": "a/b.py", "StartLine": 3, "Commit": "c2" * 8, "Author": "Dev", "Email": "d@x.io", "Date": "2024-05-01T10:00:00Z", "Message": "fix\nbody"},
+        {"RuleID": "aws-access-token", "Secret": "AKIAEXAMPLEKEY000001", "File": "a/b.py", "StartLine": 1, "Commit": "c1" * 8},
+        {"RuleID": "generic-api-key", "Secret": "zzz", "File": "x"},
+        {"nothing": 1},
+    ]
+    got = parse_report(items, repo_url="https://github.com/a/b", full=False)
+    assert len(got) == 2
+    aws = got[0]
+    assert aws["label"] == "aws-access-token · b.py"
+    assert aws["value"].startswith("secret: AKIA…01 (20 characters); file: a/b.py:3; commit: c2c2c2c2c2 (in 2 commits)")
+    assert "author: Dev <d@x.io>" in aws["value"] and "date: 2024-05-01" in aws["value"] and "commit message: fix" in aws["value"]
+    assert aws["url"] == "https://github.com/a/b/blob/" + "c2" * 8 + "/a/b.py#L3"
+    assert [r["rule"] for r in parse_report(items, repo_url="https://github.com/a/b", full=True, generic=False)] == ["aws-access-token"]
+    assert parse_report({"not": "a list"}, repo_url="x", full=False) == []
+
+
+def test_gitleaks_repo_scan(tmp_path, monkeypatch):
+    job, _ = run_gitleaks(tmp_path, monkeypatch, "https://github.com/acme/site")
+    assert job.status == "done", job.error
+    assert job.summary == "2 secrets in 2 files · aws-access-token 1, generic-api-key 1"
+    assert [f.group for f in job.findings] == ["Secrets", "Secrets"]
+    aws = job.findings[0]
+    assert aws.label == "aws-access-token · settings.py"
+    assert "secret: AKIA…01 (20 characters)" in aws.value and "(in 2 commits)" in aws.value
+    assert aws.url == "https://github.com/acme/site/blob/bbbbbbbbbbbbbbbb/deploy/settings.py#L12"
+    logs = "\n".join(job.logs)
+    assert "AKIAEXAMPLEKEY000001" not in logs and "s3cr3tvalue" not in logs
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert '"git"' in args and "--ignore-gitleaks-allow" in args and '"--exit-code", "0"' in args and '"json"' in args
+    # the clone and the report are deleted right after the scan
+    assert not list((tmp_path / "tmp").rglob("repo-*")) and not list((tmp_path / "tmp").rglob("report-*.json"))
+
+
+def test_gitleaks_options_and_errors(tmp_path, monkeypatch):
+    job, _ = run_gitleaks(tmp_path, monkeypatch, "https://github.com/acme/site", {"generic": "no", "secrets": "full"})
+    assert [f.label for f in job.findings] == ["aws-access-token · settings.py"]
+    assert "secret: AKIAEXAMPLEKEY000001" in job.findings[0].value
+
+    job, _ = run_gitleaks(tmp_path / "b", monkeypatch, "https://github.com/acme/clean")
+    assert job.status == "done" and job.summary == "No secrets found" and not job.findings
+
+    job, _ = run_gitleaks(tmp_path / "c", monkeypatch, "https://github.com/acme/missing")
+    assert job.status == "error" and "acme/missing could not be downloaded: repository not found or private" in job.error
+
+    job, _ = run_gitleaks(tmp_path / "d", monkeypatch, "https://gitlab.com/acme/broken")
+    assert job.status == "error" and "could not scan acme/broken" in job.error
+
+
+def test_gitleaks_organization(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "tok123")
+    repos = [
+        {"html_url": "https://github.com/acme/site", "size": 10},
+        {"html_url": "https://github.com/acme/forked", "size": 10, "fork": True},
+        {"html_url": "https://github.com/acme/empty", "size": 0},
+        {"html_url": "https://github.com/acme/missing", "size": 5},
+        {"html_url": "https://github.com/acme/clean", "size": 5},
+    ]
+    job, calls = run_gitleaks(tmp_path, monkeypatch, "https://github.com/acme", {"repos": "10"}, repos=repos)
+    assert job.status == "done", job.error
+    assert job.summary == "2 secrets in 1 of 3 repositories (1 not scanned) · aws-access-token 1, generic-api-key 1"
+    assert {f.group for f in job.findings} == {"acme/site"}
+    assert "/users/acme/repos?" in calls[0][0] and calls[0][1]["Authorization"] == "Bearer tok123"
+    logs = "\n".join(job.logs)
+    assert "3 public repositories to scan (2 forks or empty skipped)" in logs and "Not scanned: acme/missing" in logs
+    assert "tok123" not in logs
+
+    job, _ = run_gitleaks(tmp_path / "b", monkeypatch, "https://github.com/acme", {"forks": "yes", "repos": "10"}, repos=repos[:2])
+    assert {f.group for f in job.findings} == {"acme/site", "acme/forked"}
+
+    job, _ = run_gitleaks(tmp_path / "c", monkeypatch, "https://github.com/nobody")
+    assert job.status == "error" and "No GitHub organization or user named \"nobody\"" in job.error
+
+
 # ------------------------------------------------------------------ Instaloader (Instagram)
 def run_instaloader(tmp_path, target, options=None, monkeypatch=None, session=None):
     if monkeypatch is not None:

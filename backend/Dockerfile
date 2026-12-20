@@ -89,6 +89,37 @@ RUN mkdir -p /opt/trufflehog \
  || echo ">>> WARNING: TruffleHog was not installed (see the error above)."; \
     rm -f /tmp/trufflehog-install.sh
 
+# Gitleaks: official release binary (Go) for the right CPU (Intel/AMD or ARM), checked against the
+# SHA-256 checksums published with the release. Without a version the latest release is used
+# (8.30.1 if the latest cannot be found).
+# To pin a version: docker compose build --build-arg GITLEAKS_VERSION=8.30.1 backend
+# If the install fails the build goes on and the tool shows up as "not installed" in the UI.
+ARG GITLEAKS_VERSION=""
+RUN mkdir -p /opt/gitleaks \
+ && ( case "$(uname -m)" in \
+        x86_64|amd64)  GL_ARCH=x64 ;; \
+        aarch64|arm64) GL_ARCH=arm64 ;; \
+        armv7l)        GL_ARCH=armv7 ;; \
+        *) echo "Gitleaks: unsupported architecture $(uname -m)"; false ;; \
+      esac \
+      && GL_VERSION="${GITLEAKS_VERSION#v}" \
+      && if [ -z "$GL_VERSION" ]; then \
+           GL_VERSION="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/gitleaks/gitleaks/releases/latest | sed -n 's#.*/tag/v\([0-9][0-9.]*\)$#\1#p')"; \
+           [ -n "$GL_VERSION" ] || { GL_VERSION=8.30.1; echo "Gitleaks: latest release not found, using ${GL_VERSION}"; }; \
+         fi \
+      && echo "Gitleaks ${GL_VERSION} (${GL_ARCH})" \
+      && GL_FILE="gitleaks_${GL_VERSION}_linux_${GL_ARCH}.tar.gz" \
+      && GL_BASE="https://github.com/gitleaks/gitleaks/releases/download/v${GL_VERSION}" \
+      && cd /tmp \
+      && curl -fsSL --retry 3 -o "$GL_FILE" "$GL_BASE/$GL_FILE" \
+      && curl -fsSL --retry 3 -o gitleaks-checksums.txt "$GL_BASE/gitleaks_${GL_VERSION}_checksums.txt" \
+      && grep " ${GL_FILE}\$" gitleaks-checksums.txt | sha256sum -c - \
+      && tar -xzf "$GL_FILE" -C /opt/gitleaks gitleaks \
+      && chmod 755 /opt/gitleaks/gitleaks \
+      && /opt/gitleaks/gitleaks version ) \
+ || { rm -f /opt/gitleaks/gitleaks; echo ">>> WARNING: Gitleaks was not installed (see the error above)."; }; \
+    rm -f /tmp/gitleaks_*.tar.gz /tmp/gitleaks-checksums.txt
+
 # Informational check: every tool should at least start
 RUN for t in maigret holehe; do \
       /opt/venvs/$t/bin/$t --help >/dev/null 2>&1 && echo "ok: $t" || echo ">>> WARNING: $t does not start"; \
@@ -112,7 +143,7 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/bin:${PATH}"
 
 # libimage-exiftool-perl: ExifTool for the "File" section; libcairo2: required by Maigret for its reports;
-# git: TruffleHog clones the repositories it scans.
+# git: TruffleHog and Gitleaks clone the repositories they scan.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libxml2 libxslt1.1 libcairo2 ca-certificates libimage-exiftool-perl git \
  && rm -rf /var/lib/apt/lists/* \
@@ -125,6 +156,7 @@ COPY --from=builder /opt/venvs /opt/venvs
 COPY --from=builder /opt/theharvester /opt/theharvester
 COPY --from=builder /opt/phoneinfoga /opt/phoneinfoga
 COPY --from=builder /opt/trufflehog /opt/trufflehog
+COPY --from=builder /opt/gitleaks /opt/gitleaks
 # Blackbird writes its data and results in its own folder: it must belong to the user running the service.
 COPY --from=builder --chown=app:app /opt/blackbird /opt/blackbird
 COPY wrappers /opt/wrappers
@@ -138,6 +170,7 @@ RUN ln -s /opt/venvs/maigret/bin/maigret   /opt/bin/maigret \
  && ln -s /opt/theharvester/.venv/bin/theHarvester /opt/bin/theHarvester \
  && { [ -x /opt/phoneinfoga/phoneinfoga ] && ln -s /opt/phoneinfoga/phoneinfoga /opt/bin/phoneinfoga || echo ">>> PhoneInfoga missing"; } \
  && { [ -x /opt/trufflehog/trufflehog ] && ln -s /opt/trufflehog/trufflehog /opt/bin/trufflehog || echo ">>> TruffleHog missing"; } \
+ && { [ -x /opt/gitleaks/gitleaks ] && ln -s /opt/gitleaks/gitleaks /opt/bin/gitleaks || echo ">>> Gitleaks missing"; } \
  && { [ -f /opt/blackbird/blackbird.py ] && [ -x /opt/blackbird/.venv/bin/python ] && ln -s /opt/wrappers/blackbird /opt/bin/blackbird || echo ">>> Blackbird missing"; } \
  && { [ -x /opt/venvs/ignorant/bin/python ] && ln -s /opt/wrappers/ignorant-check /opt/bin/ignorant-check || echo ">>> Ignorant missing"; } \
  && { [ -x /opt/venvs/instaloader/bin/python ] && ln -s /opt/wrappers/instaloader-check /opt/bin/instaloader-check || echo ">>> Instaloader missing"; }
