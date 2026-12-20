@@ -26,6 +26,8 @@ _USERNAME = re.compile(r"^(?!-)[\w.\-]{1,64}$")
 _EMAIL = re.compile(r"^(?!-)[A-Za-z0-9._%+\-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9\-]{1,62}$")
 _DOMAIN = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9\-]{1,62}$")
 _PHONE = re.compile(r"^\+?[\d\s().\-]{5,30}$")
+# A link to an Instagram profile pasted under Accounts: the username is taken from it.
+_INSTAGRAM_URL = re.compile(r"^(?:https?://)?(?:www\.|m\.)?instagram\.com/(?!p/|reel/|reels/|explore/|stories/)@?(?P<user>[A-Za-z0-9._]{1,30})/?(?:[?#].*)?$", re.I)
 _REPO_SEGMENT = re.compile(r"^(?![.\-])[\w.\-]{1,100}$")
 _SCP_GIT = re.compile(r"^git@(?P<host>[^:/\s]+):(?P<path>[^\s]+)$")
 # Hosts with an "owner/repo" layout: extra segments (/tree/main/...) are pages of the repository.
@@ -135,7 +137,8 @@ def normalize_target(type_: str, raw: str, *, region: str | None = None) -> str:
         raise ValueError("Value too long.")
 
     if type_ == "username":
-        s = raw.lstrip("@")
+        m = _INSTAGRAM_URL.match(raw)
+        s = m["user"] if m else raw.lstrip("@")
         if not _USERNAME.match(s):
             raise ValueError("Invalid username: use letters, numbers, dots, hyphens or underscores (max 64).")
         return s

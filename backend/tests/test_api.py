@@ -94,6 +94,7 @@ def test_tools_and_validation(api):
     assert call(server, "POST", "/api/scans", {"type": "phone", "target": "333 123 4567"})[0] == 422
     assert call(server, "POST", "/api/scans", {"type": "repo", "target": "file:///etc/passwd"})[0] == 422
     assert tools["trufflehog"]["accepts"] == ["repo"] and tools["trufflehog"]["available"] is True
+    assert tools["instaloader"]["accepts"] == ["username"] and tools["instaloader"]["available"] is True
     assert call(server, "GET", "/api/scans/zzzz")[0] == 404
     assert call(server, "GET", "/api/scans/../../etc/passwd")[0] == 404
 

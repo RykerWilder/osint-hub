@@ -45,6 +45,7 @@ Each tool does something different. Where two tools overlap (Maigret and Blackbi
 |---|---|---|
 | Username | **Maigret** | Searches the username on thousands of sites and extracts data from the profiles it finds |
 | Username, Email | **Blackbird** | Searches a username or email on 600+ platforms (WhatsMyName list) |
+| Username | **Instaloader** | Reads the public Instagram profile (name, bio, link, followers, user ID) and the metadata of its latest posts: captions, dates, likes, tagged and mentioned accounts, hashtags and places |
 | Email | **Holehe** | Checks on 100+ sites whether the email is registered |
 | Email | **Email: MX & Gravatar** | The domain's mail servers and a linked Gravatar profile |
 | Phone | **Ignorant** | Checks whether the number is registered on Amazon, Instagram, Snapchat and other services |
@@ -64,6 +65,7 @@ Tools that are not installed show up as "not installed" and do not block the oth
 - **Blackbird** is installed from source. It does not ship the WhatsMyName site list: it downloads it on the first search (a few seconds) and reuses it afterwards. The list lives inside the container, so it is downloaded again after a rebuild.
 - **PhoneInfoga** works out of the box with its local scanner. For carrier and line type you need a free key from [numverify.com](https://numverify.com): put it in `NUMVERIFY_API_KEY` in the `.env` file. The Docker build downloads the right binary for your CPU (Intel/AMD or ARM, including Apple Silicon).
 - **Ignorant** queries the services where the number asks for a registration. If a service limits the requests a warning appears: change network (IP) or try again later.
+- **Instaloader** reads Instagram only: nothing is downloaded, it collects the metadata of the profile and of its latest posts (12 by default, up to 200 in the options; "Profile only" makes a single request). From the posts it lists the accounts tagged or mentioned most often, the hashtags and the places, with a link to the map. Without a session it sees what a logged-out visitor sees, and Instagram blocks anonymous requests quickly (error 429 or "log in"): the posts read before the block are kept. For more reliable results, the **places** of the posts and the private profiles that the account follows, set `INSTAGRAM_SESSIONID` in the `.env` file: it is the value of the `sessionid` cookie of an Instagram account logged in on the browser (developer tools → Storage/Application → Cookies → instagram.com). Use a secondary account, because Instagram may limit or block accounts that make many automated requests, and keep the value secret: it works like a password. A username that cannot exist on Instagram (with a dash, or longer than 30 characters) is skipped, and a missing profile is shown as "No Instagram profile", not as an error.
 - **Holehe** has "Password recovery" off by default, so it does not send reset emails to the target.
 - **TruffleHog** accepts a repository address (`github.com/owner/repo`, `git@github.com:owner/repo.git`, GitLab, Bitbucket or any public Git server) or `github.com/name` for all the public repositories of an organization or user. Every commit of every branch is scanned. Results come in three groups: **Verified secrets** (TruffleHog tried them against their service and they work: shown first, in red), **Verification failed** (the check could not be completed) and **Unverified secrets**. Verification makes read-only calls to the services with the secret found; switch it off in the options for an offline scan. Secret values are **masked** by default (`AKIA…3F (40 characters)`), in the results, in the log and in the reports: choose "Shown in full" only if you need them, because they are then saved in the history. Large organizations can take long: raise `TOOL_TIMEOUT` if needed, and set `GITHUB_TOKEN` to avoid GitHub's rate limit.
 
@@ -83,6 +85,7 @@ Copy `.env.example` to `.env` and change the values:
 | `MAX_UPLOAD_MB` | `100` | Maximum size of an uploaded file (maximum 500) |
 | `NUMVERIFY_API_KEY` | empty | Numverify key for PhoneInfoga (carrier and line type) |
 | `GITHUB_TOKEN` | empty | GitHub token for TruffleHog: needed only for large organizations (no scope required for public repositories) |
+| `INSTAGRAM_SESSIONID` | empty | `sessionid` cookie of an Instagram account for Instaloader: more posts before the rate limit, places of the posts, private profiles the account follows |
 
 After a change: `docker compose up -d --build`.
 
@@ -112,7 +115,7 @@ backend/
   app/runner.py           launching external programs (no shell) and reading their output
   app/validators.py       validation of the entered data (phone numbers too, E.164 format)
   app/tools/              one file per tool
-  wrappers/               small launcher scripts for Blackbird and Ignorant
+  wrappers/               small launcher scripts for Blackbird, Ignorant and Instaloader
   tests/                  tests with fake tools
 frontend/
   src/                    React + Tailwind (App, components, event logic)

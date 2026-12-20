@@ -14,6 +14,7 @@ from .exiftool import ExifTool
 from .filehash import FileHash
 from .holehe import Holehe
 from .ignorant import Ignorant
+from .instaloader import Instaloader
 from .ip_lookup import IpLookup
 from .maigret import Maigret
 from .phoneinfoga import PhoneInfoga
@@ -35,6 +36,7 @@ TOOLS: tuple[Tool, ...] = (
     ExifTool(),
     FileHash(),
     TruffleHog(),
+    Instaloader(),
 )
 REGISTRY: dict[str, Tool] = {t.id: t for t in TOOLS}
 

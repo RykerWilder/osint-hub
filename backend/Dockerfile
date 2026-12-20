@@ -22,6 +22,14 @@ RUN uv venv --python 3.12 /opt/venvs/maigret  && uv pip install --python /opt/ve
 RUN uv venv --python 3.12 /opt/venvs/holehe   && uv pip install --python /opt/venvs/holehe/bin/python holehe
 RUN uv venv --python 3.12 /opt/venvs/ignorant && uv pip install --python /opt/venvs/ignorant/bin/python ignorant
 
+# Instaloader (Instagram): Python library in its own environment, used by backend/wrappers/instaloader_check.py.
+# To pin a version: docker compose build --build-arg INSTALOADER_VERSION=4.16.1 backend
+# If the install fails the build goes on and the tool shows up as "not installed" in the UI.
+ARG INSTALOADER_VERSION=""
+RUN ( uv venv --python 3.12 /opt/venvs/instaloader \
+      && uv pip install --python /opt/venvs/instaloader/bin/python "instaloader${INSTALOADER_VERSION:+==${INSTALOADER_VERSION}}" ) \
+ || { rm -rf /opt/venvs/instaloader; echo ">>> WARNING: Instaloader was not installed (see the error above)."; }
+
 # Blackbird: installed from source (clone + dependencies in a dedicated environment).
 # To pin a version: docker compose build --build-arg BLACKBIRD_REF=<tag>
 # If the install fails the build goes on and the tool shows up as "not installed" in the UI.
@@ -86,6 +94,7 @@ RUN for t in maigret holehe; do \
       /opt/venvs/$t/bin/$t --help >/dev/null 2>&1 && echo "ok: $t" || echo ">>> WARNING: $t does not start"; \
     done; \
     /opt/venvs/ignorant/bin/python -c "import ignorant.modules, httpx, trio, anyio" >/dev/null 2>&1 && echo "ok: ignorant" || echo ">>> WARNING: ignorant does not start"; \
+    /opt/venvs/instaloader/bin/python -c "import instaloader; print('ok: instaloader', instaloader.__version__)" 2>/dev/null || echo ">>> WARNING: instaloader does not start"; \
     /opt/blackbird/.venv/bin/python /opt/blackbird/blackbird.py --help >/dev/null 2>&1 && echo "ok: blackbird" || echo ">>> WARNING: blackbird does not start"; \
     /opt/theharvester/.venv/bin/theHarvester -h >/dev/null 2>&1 && echo "ok: theHarvester" || echo ">>> WARNING: theHarvester does not start"
 
@@ -130,7 +139,8 @@ RUN ln -s /opt/venvs/maigret/bin/maigret   /opt/bin/maigret \
  && { [ -x /opt/phoneinfoga/phoneinfoga ] && ln -s /opt/phoneinfoga/phoneinfoga /opt/bin/phoneinfoga || echo ">>> PhoneInfoga missing"; } \
  && { [ -x /opt/trufflehog/trufflehog ] && ln -s /opt/trufflehog/trufflehog /opt/bin/trufflehog || echo ">>> TruffleHog missing"; } \
  && { [ -f /opt/blackbird/blackbird.py ] && [ -x /opt/blackbird/.venv/bin/python ] && ln -s /opt/wrappers/blackbird /opt/bin/blackbird || echo ">>> Blackbird missing"; } \
- && { [ -x /opt/venvs/ignorant/bin/python ] && ln -s /opt/wrappers/ignorant-check /opt/bin/ignorant-check || echo ">>> Ignorant missing"; }
+ && { [ -x /opt/venvs/ignorant/bin/python ] && ln -s /opt/wrappers/ignorant-check /opt/bin/ignorant-check || echo ">>> Ignorant missing"; } \
+ && { [ -x /opt/venvs/instaloader/bin/python ] && ln -s /opt/wrappers/instaloader-check /opt/bin/instaloader-check || echo ">>> Instaloader missing"; }
 
 WORKDIR /app
 COPY requirements.txt .

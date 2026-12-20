@@ -27,6 +27,8 @@ export function detectType(raw) {
   // Git repositories: an SSH clone address, a .git URL or a page on a code hosting site
   if (/^git@[^\s:]+:\S+$/.test(s) || /^(https?:\/\/)?[^\s/]+\/\S+\.git\/?$/i.test(s)) return 'repo'
   if (/^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com|bitbucket\.org|codeberg\.org)\/[\w.-]+/i.test(s)) return 'repo'
+  // A link to an Instagram profile is a username (the server keeps only the name)
+  if (/^(https?:\/\/)?(www\.|m\.)?instagram\.com\/@?[\w.]{1,30}\/?([?#].*)?$/i.test(s) && !/instagram\.com\/(p|reel|reels|explore|stories)\//i.test(s)) return 'username'
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return 'email'
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return 'ip'
   if (s.split(':').length > 2 && /^[0-9a-f:]+$/i.test(s)) return 'ip'
@@ -38,7 +40,7 @@ export function detectType(raw) {
 // Sidebar categories: one per data type, in this order. Each category page holds the tools that
 // accept its type (taken from the backend's `accepts`), so a new tool shows up in the right place by itself.
 export const CATEGORIES = [
-  { id: 'username', label: 'Accounts', blurb: 'Find the accounts tied to a username across thousands of sites.' },
+  { id: 'username', label: 'Accounts', blurb: 'Find the accounts tied to a username across thousands of sites, and read its public Instagram profile.' },
   { id: 'email', label: 'Email', blurb: 'Find where an email address is registered and what is public about it.' },
   { id: 'phone', label: 'Phone', blurb: 'Country, carrier and the services where a phone number is registered.' },
   { id: 'domain', label: 'Domain', blurb: 'Subdomains, DNS records, registration data and exposed email addresses.' },

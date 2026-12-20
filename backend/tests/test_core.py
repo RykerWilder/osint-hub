@@ -56,6 +56,8 @@ def make_upload(tmp_path: Path, name: str, data: bytes) -> Path:
     "type_,raw,expected",
     [
         ("username", "@mario.rossi", "mario.rossi"),
+        ("username", "https://www.instagram.com/mario.rossi/?hl=it", "mario.rossi"),
+        ("username", "instagram.com/Mario_Rossi", "Mario_Rossi"),
         ("email", " Mario.Rossi@Esempio.IT ", "mario.rossi@esempio.it"),
         ("domain", "https://WWW.Esempio.it/path?q=1", "www.esempio.it"),
         ("domain", "bücher.de", "xn--bcher-kva.de"),
@@ -511,7 +513,8 @@ def test_registry_shape():
     for t in ("username", "email", "domain", "ip", "phone", "file", "repo"):
         assert any(t in tool.accepts for tool in REGISTRY.values())
     # no obvious duplicate: a single tool for every "username only" purpose
-    assert [t.id for t in REGISTRY.values() if t.accepts == ("username",)] == ["maigret"]
+    # (Instaloader takes a username too, but it reads one platform in depth instead of searching many)
+    assert [t.id for t in REGISTRY.values() if t.accepts == ("username",)] == ["maigret", "instaloader"]
 
 
 # ------------------------------------------------------------------ built-in tool parsers
@@ -658,3 +661,91 @@ def test_trufflehog_offline_and_errors(tmp_path):
 
     job = run_trufflehog(tmp_path / "b", "https://github.com/acme/missing")
     assert job.status == "error" and "repository not found" in job.error
+
+
+# ------------------------------------------------------------------ Instaloader (Instagram)
+def run_instaloader(tmp_path, target, options=None, monkeypatch=None, session=None):
+    if monkeypatch is not None:
+        if session:
+            monkeypatch.setenv("INSTAGRAM_SESSIONID", session)
+        else:
+            monkeypatch.delenv("INSTAGRAM_SESSIONID", raising=False)
+
+    async def go():
+        m = make_manager(tmp_path)
+        scan = await m.create_scan(target, "username", ["instaloader"], {"instaloader": options or {}})
+        await wait_done(scan)
+        return scan
+
+    return asyncio.run(go()).jobs[0]
+
+
+def test_instaloader_profile_and_posts(tmp_path, monkeypatch):
+    job = run_instaloader(tmp_path, "@Acme.Shop", monkeypatch=monkeypatch)
+    assert job.status == "done", job.error
+    assert job.summary == "@acme.shop: 12.345 followers, 3 posts read, from 2024-05-01 to 2024-05-03"
+    by = {}
+    for f in job.findings:
+        by.setdefault(f.group, []).append(f)
+    hl = {f.label: f for f in by["Highlights"]}
+    assert hl["Full name"].value == "Acme Shop" and hl["Followers"].value == "12.345"
+    assert hl["Account"].value == "verified, business" and hl["Category"].value == "Shopping & retail"
+    assert hl["Link in bio"].url == "https://acme.example/shop"
+    assert "info@acme.example" in hl["Biography"].value
+    account = by["Profiles"][0]
+    assert account.label == "Instagram" and account.url == "https://www.instagram.com/acme.shop/"
+    assert "username: acme.shop" in account.value
+
+    posts = by["Posts"]
+    assert [p.url for p in posts] == [f"https://www.instagram.com/p/{c}/" for c in ("CpostA3", "CpostB2", "CpostC1")]
+    assert posts[0].label == "2024-05-03 10:30 UTC · photo"
+    assert "pinned" in posts[0].value and "tagged: @giulia.b, @mario.rossi" in posts[0].value
+    assert "900 views" in posts[1].value
+    assert "image description: Photo by Acme" in posts[2].value  # no caption: the description stands in
+    assert "place" not in posts[0].value  # places need a session
+
+    people = [(f.label, f.value) for f in by["Tagged and mentioned accounts"]]
+    assert people[0] == ("@mario.rossi", "username: mario.rossi; tagged in 2 posts; mentioned in 1 post")
+    assert ("@acme.studio", "username: acme.studio; mentioned in the bio") in people
+    assert all(label != "@acme.shop" for label, _ in people)  # the owner is not a contact of itself
+    tags = {f.label: f.value for f in by["Hashtags"]}
+    assert tags["#handmade"] == "in 2 posts" and tags["#milano"] == "in 1 post"
+    assert "Places" not in by
+    logs = "\n".join(job.logs)
+    assert "[+] Profile @acme.shop: 12.345 followers, 3 posts" in logs and '"type"' not in logs
+    assert job.logs[0].endswith("acme.shop 12")
+
+
+def test_instaloader_session_places_and_profile_only(tmp_path, monkeypatch):
+    job = run_instaloader(tmp_path, "acme.shop", {"posts": "50"}, monkeypatch, session="123%3Agood")
+    assert job.status == "done", job.error
+    places = [f for f in job.findings if f.group == "Places"]
+    assert [(f.label, f.value) for f in places] == [("Milano, Italy", "2 posts; coordinates: 45.4642, 9.19")]
+    assert places[0].url.startswith("https://www.openstreetmap.org/?mlat=45.4642&mlon=9.19")
+    assert "[i] Logged in as @spy.account" in job.logs
+    assert "123%3Agood" not in "\n".join(job.logs)
+
+    job = run_instaloader(tmp_path / "b", "acme.shop", {"posts": "0"}, monkeypatch, session="expired")
+    assert job.status == "done" and job.summary == "@acme.shop: 12.345 followers"
+    assert not any(f.group == "Posts" for f in job.findings)
+    assert any("session not used" in l for l in job.logs)
+
+
+def test_instaloader_private_limited_and_missing(tmp_path, monkeypatch):
+    job = run_instaloader(tmp_path, "secret.user", monkeypatch=monkeypatch)
+    assert job.status == "done" and job.summary == "@secret.user: 12.345 followers, 0 posts read, private"
+    assert any("Private profile" in l for l in job.logs)
+
+    job = run_instaloader(tmp_path / "b", "busy.user", monkeypatch=monkeypatch)
+    assert job.status == "done" and job.summary.endswith("1 post read, from 2024-05-03 to 2024-05-03, stopped early")
+    assert [f.label for f in job.findings if f.group == "Posts"] == ["2024-05-03 10:30 UTC · photo"]
+
+    job = run_instaloader(tmp_path / "c", "ghost", monkeypatch=monkeypatch)
+    assert job.status == "done" and job.summary == "No Instagram profile with this username" and not job.findings
+
+    job = run_instaloader(tmp_path / "d", "needlogin", monkeypatch=monkeypatch)
+    assert job.status == "error" and "INSTAGRAM_SESSIONID" in job.error
+
+    job = run_instaloader(tmp_path / "e", "mario-rossi", monkeypatch=monkeypatch)
+    assert job.status == "done" and job.summary == "Not a valid Instagram username"
+    assert not any(l.startswith("$ ") for l in job.logs)  # nothing was run

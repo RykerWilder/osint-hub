@@ -14,6 +14,8 @@ services:
       NUMVERIFY_API_KEY: ${NUMVERIFY_API_KEY:-}
       # Optional: GitHub token for TruffleHog (higher rate limits when scanning a whole organization).
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # Optional: "sessionid" cookie of an Instagram account for Instaloader (more posts, places, private profiles you follow).
+      INSTAGRAM_SESSIONID: ${INSTAGRAM_SESSIONID:-}
     volumes:
       - osint-data:/data
       # Optional: API keys for theHarvester (Shodan, Hunter, SecurityTrails...).

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs instaloader_check.py with Instaloader's own Python environment.
+exec /opt/venvs/instaloader/bin/python /opt/wrappers/instaloader_check.py "$@"
