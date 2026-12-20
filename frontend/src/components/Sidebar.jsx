@@ -1,12 +1,14 @@
 import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
 import HistoryMenu from './HistoryMenu.jsx'
+import ToolSearch from './ToolSearch.jsx'
 import { CATEGORIES, TYPE_ICON } from '../lib/types.js'
 
 /**
  * Main navigation: one entry per category (Accounts, Email, Phone...), each one leads to the page
  * with its tools. On desktop it is a column on the left; on narrow screens it becomes a bar on top
- * with the categories in a row that scrolls sideways.
+ * with the categories in a row that scrolls sideways. The search box on top finds a tool by name
+ * and opens its category.
  */
 export default function Sidebar({ name, tools, page, category, analyses = [], analysisId, activeId, runningTypes, ...history }) {
   const countFor = (id) => (tools || []).filter((t) => t.accepts.includes(id)).length
@@ -23,6 +25,10 @@ export default function Sidebar({ name, tools, page, category, analyses = [], an
         <div className="lg:hidden">
           <HistoryMenu activeId={activeId} {...history} />
         </div>
+      </div>
+
+      <div className="px-2 pb-2 lg:px-3 lg:pb-0">
+        <ToolSearch tools={tools} />
       </div>
 
       <nav aria-label="Categories" className="px-2 pb-2 lg:flex-1 lg:overflow-y-auto lg:px-3 lg:pt-2">
