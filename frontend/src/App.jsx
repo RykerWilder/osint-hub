@@ -3,6 +3,7 @@ import Sidebar from './components/Sidebar.jsx'
 import HomePage from './components/HomePage.jsx'
 import AnalysisNew from './components/AnalysisNew.jsx'
 import AnalysisPage from './components/AnalysisPage.jsx'
+import WikiPage from './components/WikiPage.jsx'
 import CommandBar from './components/CommandBar.jsx'
 import Workspace from './components/Workspace.jsx'
 import ErrorState from './components/ErrorState.jsx'
@@ -243,8 +244,9 @@ export default function App() {
   } else if (meta) {
     let page
     if (route.page === 'analysis-new') page = <AnalysisNew scans={scans} onCreated={refreshAnalyses} />
+    else if (route.page === 'wiki') page = <WikiPage tools={meta.tools} toolId={route.toolId} />
     else if (route.page === 'analysis') page = <AnalysisPage id={route.analysisId} scans={scans} onChanged={refreshAnalyses} onPivot={switchCategory} />
-    else page = <HomePage analyses={analyses} scans={scans} tools={meta.tools} />
+    else page = <HomePage analyses={analyses} tools={meta.tools} />
     body = <main className="flex-1 lg:overflow-y-auto">{page}</main>
   } else if (metaError) {
     body = (
