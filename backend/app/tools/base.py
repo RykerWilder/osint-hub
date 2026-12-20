@@ -93,6 +93,10 @@ class CliTool(Tool):
     def parse_line(self, ctx, line: str, state: Any) -> None:
         pass
 
+    def log_line(self, line: str) -> str | None:
+        """What the log shows for an output line (None hides it). By default the line itself."""
+        return line
+
     async def after(self, ctx, code: int, state: Any, target: str, options: dict[str, str]) -> None:
         n = len(ctx.findings)
         if code != 0 and n == 0:
@@ -112,5 +116,6 @@ class CliTool(Tool):
             cwd=ctx.workdir,
             env_extra=self.env(ctx),
             on_line=lambda line: self.parse_line(ctx, line, state),
+            log_line=self.log_line,
         )
         await self.after(ctx, code, state, target, options)

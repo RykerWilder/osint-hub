@@ -77,7 +77,7 @@ def test_tools_and_validation(api):
     status, _, body = call(server, "GET", "/api/tools")
     data = json.loads(body)
     assert status == 200 and data["app"]["name"] == "Prova"
-    assert [t["id"] for t in data["types"]] == ["username", "email", "phone", "domain", "ip", "file"]
+    assert [t["id"] for t in data["types"]] == ["username", "email", "phone", "domain", "ip", "file", "repo"]
     assert data["limits"] == {"max_upload_mb": 1}
     tools = {t["id"]: t for t in data["tools"]}
     assert tools["blackbird"]["available"] is True  # fake, on the tests' PATH
@@ -92,6 +92,8 @@ def test_tools_and_validation(api):
     assert call(server, "POST", "/api/scans", {"type": "username", "target": "ok", "tools": []})[0] == 422
     assert call(server, "POST", "/api/scans", {"type": "file", "target": "x.jpg"})[0] == 422  # i file si caricano
     assert call(server, "POST", "/api/scans", {"type": "phone", "target": "333 123 4567"})[0] == 422
+    assert call(server, "POST", "/api/scans", {"type": "repo", "target": "file:///etc/passwd"})[0] == 422
+    assert tools["trufflehog"]["accepts"] == ["repo"] and tools["trufflehog"]["available"] is True
     assert call(server, "GET", "/api/scans/zzzz")[0] == 404
     assert call(server, "GET", "/api/scans/../../etc/passwd")[0] == 404
 

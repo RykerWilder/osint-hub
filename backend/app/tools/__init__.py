@@ -18,6 +18,7 @@ from .ip_lookup import IpLookup
 from .maigret import Maigret
 from .phoneinfoga import PhoneInfoga
 from .theharvester import TheHarvester
+from .trufflehog import TruffleHog
 from .whois_rdap import WhoisRdap
 
 TOOLS: tuple[Tool, ...] = (
@@ -33,6 +34,7 @@ TOOLS: tuple[Tool, ...] = (
     IpLookup(),
     ExifTool(),
     FileHash(),
+    TruffleHog(),
 )
 REGISTRY: dict[str, Tool] = {t.id: t for t in TOOLS}
 

@@ -18,6 +18,7 @@ TYPE_META = [
     {"id": "domain", "label": "Domain", "placeholder": "example.com"},
     {"id": "ip", "label": "IP", "placeholder": "8.8.8.8"},
     {"id": "file", "label": "File", "placeholder": "Drop a file here"},
+    {"id": "repo", "label": "Repository", "placeholder": "github.com/owner/repo"},
 ]
 TYPES = tuple(t["id"] for t in TYPE_META)
 
@@ -25,6 +26,10 @@ _USERNAME = re.compile(r"^(?!-)[\w.\-]{1,64}$")
 _EMAIL = re.compile(r"^(?!-)[A-Za-z0-9._%+\-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9\-]{1,62}$")
 _DOMAIN = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9\-]{1,62}$")
 _PHONE = re.compile(r"^\+?[\d\s().\-]{5,30}$")
+_REPO_SEGMENT = re.compile(r"^(?![.\-])[\w.\-]{1,100}$")
+_SCP_GIT = re.compile(r"^git@(?P<host>[^:/\s]+):(?P<path>[^\s]+)$")
+# Hosts with an "owner/repo" layout: extra segments (/tree/main/...) are pages of the repository.
+_OWNER_REPO_HOSTS = {"github.com", "gitlab.com", "bitbucket.org", "codeberg.org"}
 
 
 def _idna(host: str) -> str:
@@ -78,6 +83,50 @@ def normalize_phone(raw: str, region: str | None = None) -> str:
     return e164
 
 
+def normalize_repo(raw: str) -> str:
+    """Public Git repository, or GitHub organization/user, as an https URL.
+
+    Accepted: https://github.com/owner/repo(.git), github.com/owner/repo/tree/main,
+    git@github.com:owner/repo.git, github.com/organization (all its public repositories),
+    https://gitlab.example.org/group/sub/repo. Credentials in the URL, query strings and
+    non-web schemes (file://, ssh://) are rejected: nothing local can be read through this field.
+    """
+    s = raw.strip()
+    m = _SCP_GIT.match(s)
+    if m:
+        s = f"https://{m['host']}/{m['path']}"
+    if "://" not in s:
+        s = "https://" + s
+    parts = urlsplit(s)
+    if parts.scheme.lower() not in ("http", "https"):
+        raise ValueError("Use a web address of the repository (https://...).")
+    if parts.username or parts.password or "@" in parts.netloc:
+        raise ValueError("Remove the credentials from the address: only public repositories can be scanned.")
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError("Invalid repository address.") from exc
+    host = normalize_domain(parts.hostname or "")
+    host = host[4:] if host.startswith("www.") else host
+    segments = [p for p in parts.path.split("/") if p]
+    if segments and segments[-1].endswith(".git"):
+        segments[-1] = segments[-1][:-4]
+    if host in _OWNER_REPO_HOSTS:
+        segments = segments[:2]
+    if not segments or (len(segments) == 1 and host != "github.com"):
+        raise ValueError("Add the repository: for example github.com/owner/repo (or github.com/organization).")
+    if len(segments) > 8 or not all(_REPO_SEGMENT.match(p) for p in segments):
+        raise ValueError("Invalid repository address. Example: https://github.com/owner/repo")
+    netloc = f"{host}:{port}" if port and port not in (80, 443) else host
+    return f"https://{netloc}/" + "/".join(segments)
+
+
+def is_github_owner(target: str) -> bool:
+    """True when the normalised repo target is a whole GitHub organization or user (github.com/name)."""
+    parts = urlsplit(target)
+    return parts.hostname == "github.com" and len([p for p in parts.path.split("/") if p]) == 1
+
+
 def normalize_target(type_: str, raw: str, *, region: str | None = None) -> str:
     raw = (raw or "").strip()
     if not raw:
@@ -114,6 +163,9 @@ def normalize_target(type_: str, raw: str, *, region: str | None = None) -> str:
 
     if type_ == "phone":
         return normalize_phone(raw, region)
+
+    if type_ == "repo":
+        return normalize_repo(raw)
 
     raise ValueError("Unsupported data type.")
 

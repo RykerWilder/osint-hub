@@ -508,7 +508,7 @@ def test_registry_shape():
     for tool in REGISTRY.values():
         pub = tool.public()
         assert pub["accepts"] and pub["description"]
-    for t in ("username", "email", "domain", "ip", "phone", "file"):
+    for t in ("username", "email", "domain", "ip", "phone", "file", "repo"):
         assert any(t in tool.accepts for tool in REGISTRY.values())
     # no obvious duplicate: a single tool for every "username only" purpose
     assert [t.id for t in REGISTRY.values() if t.accepts == ("username",)] == ["maigret"]
@@ -571,3 +571,90 @@ def test_parse_gravatar():
     assert ("Display name", "Mario", None) in got
     assert ("GitHub", None, "https://github.com/mario") in got
     assert parse_gravatar_profile({}) == []
+
+
+# ------------------------------------------------------------------ TruffleHog (repository secrets)
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("https://github.com/Acme/Site", "https://github.com/Acme/Site"),
+        ("github.com/acme/site.git", "https://github.com/acme/site"),
+        ("https://www.github.com/acme/site/tree/main/src", "https://github.com/acme/site"),
+        ("git@github.com:acme/site.git", "https://github.com/acme/site"),
+        ("github.com/acme", "https://github.com/acme"),
+        ("http://git.example.org/group/sub/repo.git", "https://git.example.org/group/sub/repo"),
+    ],
+)
+def test_normalize_repo(raw, expected):
+    assert normalize_target("repo", raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["file:///etc", "ssh://github.com/a/b", "https://user:pw@github.com/a/b", "https://localhost/a/b", "gitlab.com/onlyowner", "https://github.com/", "github.com/-rf/x"],
+)
+def test_normalize_repo_rejects(raw):
+    with pytest.raises(ValueError):
+        normalize_target("repo", raw)
+
+
+def test_trufflehog_helpers():
+    from app.tools.trufflehog import file_link, mask_secret
+
+    assert mask_secret("AKIAEXAMPLEKEY0001") == "AKIA…01 (18 characters)"
+    assert mask_secret("short") == "sh… (5 characters)"
+    assert "multi-line" in mask_secret("-----BEGIN KEY-----\nabc\n-----END KEY-----")
+    assert file_link("https://github.com/a/b.git", "abc", "x/y z.py", 4) == "https://github.com/a/b/blob/abc/x/y%20z.py#L4"
+    assert file_link("https://gitlab.com/g/s/r", "abc", "f", None) == "https://gitlab.com/g/s/r/-/blob/abc/f"
+    assert file_link("https://git.example.org/a/b", "abc", "f", 1) is None
+
+
+def run_trufflehog(tmp_path, target, options=None):
+    async def go():
+        m = make_manager(tmp_path)
+        scan = await m.create_scan(target, "repo", ["trufflehog"], {"trufflehog": options or {}})
+        await wait_done(scan)
+        return scan
+
+    return asyncio.run(go()).jobs[0]
+
+
+def test_trufflehog_repo_scan(tmp_path):
+    job = run_trufflehog(tmp_path, "https://github.com/acme/site")
+    assert job.status == "done", job.error
+    assert job.summary == "3 secrets: 1 verified, 1 not checkable, 1 unverified"
+    # verified first, duplicates dropped
+    assert [f.group for f in job.findings] == ["Verified secrets", "Verification failed", "Unverified secrets"]
+    aws = job.findings[0]
+    assert aws.label == "AWS · settings.py"
+    assert "secret: AKIA…NG (38 characters)" in aws.value and "id: AKIAEXAMPLEKEY0001" in aws.value
+    assert "author: dev@acme.example" in aws.value and "account: 123456789012" in aws.value
+    assert "secret_hint" not in aws.value and "secret hint" not in aws.value
+    assert aws.url == "https://github.com/acme/site/blob/0123456789abcdef/deploy/settings.py#L12"
+    assert "verification error: rate limited" in job.findings[1].value
+    # the raw secrets never reach the log
+    logs = "\n".join(job.logs)
+    assert "wJalrXUtnFEMIK7MDENG" not in logs and "xoxb-unverified" not in logs
+    assert "[+] AWS (verified) in deploy/settings.py:12" in logs
+    assert "[info] finished scanning" in logs
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert '"git", "https://github.com/acme/site"' in args and "--no-update" in args and "--json" in args
+
+
+def test_trufflehog_org_verified_only_and_full_secrets(tmp_path):
+    job = run_trufflehog(tmp_path, "https://github.com/acme", {"results": "verified", "secrets": "full"})
+    assert job.status == "done", job.error
+    assert [f.label for f in job.findings] == ["AWS · settings.py"]
+    assert "secret: AKIAEXAMPLEKEY0001wJalrXUtnFEMIK7MDENG" in job.findings[0].value
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert '"github", "--org=acme"' in args and "--results=verified" in args
+
+
+def test_trufflehog_offline_and_errors(tmp_path):
+    job = run_trufflehog(tmp_path, "https://github.com/acme/site", {"verify": "no", "results": "verified"})
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert "--no-verification" in args and "--results" not in args
+    assert len(job.findings) == 3  # "verified only" makes no sense without verification
+
+    job = run_trufflehog(tmp_path / "b", "https://github.com/acme/missing")
+    assert job.status == "error" and "repository not found" in job.error

@@ -69,6 +69,18 @@ RUN mkdir -p /opt/theharvester \
       && rm -rf .git ) \
  || echo ">>> WARNING: theHarvester was not installed (see the error above)."
 
+# TruffleHog: official release binary (Go), installed with the project's script, which picks the
+# right CPU (Intel/AMD or ARM) and checks the SHA-256 checksum of the download.
+# To pin a version: docker compose build --build-arg TRUFFLEHOG_VERSION=v3.100.2 backend
+# If the install fails the build goes on and the tool shows up as "not installed" in the UI.
+ARG TRUFFLEHOG_VERSION=""
+RUN mkdir -p /opt/trufflehog \
+ && ( curl -fsSL --retry 3 -o /tmp/trufflehog-install.sh https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh \
+      && sh /tmp/trufflehog-install.sh -b /opt/trufflehog ${TRUFFLEHOG_VERSION} \
+      && /opt/trufflehog/trufflehog --version ) \
+ || echo ">>> WARNING: TruffleHog was not installed (see the error above)."; \
+    rm -f /tmp/trufflehog-install.sh
+
 # Informational check: every tool should at least start
 RUN for t in maigret holehe; do \
       /opt/venvs/$t/bin/$t --help >/dev/null 2>&1 && echo "ok: $t" || echo ">>> WARNING: $t does not start"; \
@@ -90,9 +102,10 @@ ENV PYTHONUNBUFFERED=1 \
     HOME=/home/app \
     PATH="/opt/bin:${PATH}"
 
-# libimage-exiftool-perl: ExifTool for the "File" section; libcairo2: required by Maigret for its reports.
+# libimage-exiftool-perl: ExifTool for the "File" section; libcairo2: required by Maigret for its reports;
+# git: TruffleHog clones the repositories it scans.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libxml2 libxslt1.1 libcairo2 ca-certificates libimage-exiftool-perl \
+ && apt-get install -y --no-install-recommends libxml2 libxslt1.1 libcairo2 ca-certificates libimage-exiftool-perl git \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 10001 app \
  && mkdir -p /data /opt/bin \
@@ -102,6 +115,7 @@ COPY --from=builder /opt/uv-python /opt/uv-python
 COPY --from=builder /opt/venvs /opt/venvs
 COPY --from=builder /opt/theharvester /opt/theharvester
 COPY --from=builder /opt/phoneinfoga /opt/phoneinfoga
+COPY --from=builder /opt/trufflehog /opt/trufflehog
 # Blackbird writes its data and results in its own folder: it must belong to the user running the service.
 COPY --from=builder --chown=app:app /opt/blackbird /opt/blackbird
 COPY wrappers /opt/wrappers
@@ -114,6 +128,7 @@ RUN ln -s /opt/venvs/maigret/bin/maigret   /opt/bin/maigret \
  && ln -s /opt/venvs/holehe/bin/holehe     /opt/bin/holehe \
  && ln -s /opt/theharvester/.venv/bin/theHarvester /opt/bin/theHarvester \
  && { [ -x /opt/phoneinfoga/phoneinfoga ] && ln -s /opt/phoneinfoga/phoneinfoga /opt/bin/phoneinfoga || echo ">>> PhoneInfoga missing"; } \
+ && { [ -x /opt/trufflehog/trufflehog ] && ln -s /opt/trufflehog/trufflehog /opt/bin/trufflehog || echo ">>> TruffleHog missing"; } \
  && { [ -f /opt/blackbird/blackbird.py ] && [ -x /opt/blackbird/.venv/bin/python ] && ln -s /opt/wrappers/blackbird /opt/bin/blackbird || echo ">>> Blackbird missing"; } \
  && { [ -x /opt/venvs/ignorant/bin/python ] && ln -s /opt/wrappers/ignorant-check /opt/bin/ignorant-check || echo ">>> Ignorant missing"; }
 

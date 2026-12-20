@@ -7,6 +7,8 @@ import { isWebUrl, shortUrl } from '../lib/format.js'
 const PAGE = 40
 const FILTER_FROM = 30 // above this number of results the filter box appears
 export const HIGHLIGHT_GROUP = 'Highlights'
+// Groups that need attention first (e.g. live credentials found by TruffleHog): shown on top, in red.
+export const ALERT_GROUPS = new Set(['Verified secrets'])
 
 // A result is "new" only if it arrived a few seconds ago: opening and closing panels does not replay the effect.
 /** Identity of a result, the same the server uses: group, label, value, url. */
@@ -38,15 +40,15 @@ function ExternalLink({ url, children, className = '' }) {
   )
 }
 
-const Row = memo(function Row({ f, sel, on }) {
+const Row = memo(function Row({ f, sel, on, alert }) {
   const link = isWebUrl(f.url)
   const fresh = isFresh(f)
   return (
     <li
-      className={`grid ${sel ? 'grid-cols-[1.25rem_minmax(6.5rem,32%)_minmax(0,1fr)] gap-x-3' : 'grid-cols-[minmax(6.5rem,32%)_minmax(0,1fr)] gap-x-4'} border-b border-line/70 py-1.5 ${fresh ? 'fresh-row' : ''} ${on ? 'bg-signal/[0.06]' : ''}`}
+      className={`grid ${sel ? 'grid-cols-[1.25rem_minmax(6.5rem,32%)_minmax(0,1fr)] gap-x-3' : 'grid-cols-[minmax(6.5rem,32%)_minmax(0,1fr)] gap-x-4'} border-b border-line/70 py-1.5 ${fresh ? 'fresh-row' : ''} ${on ? 'bg-signal/[0.06]' : alert ? 'bg-bad/[0.06]' : ''}`}
     >
       {sel && <PickBox f={f} sel={sel} />}
-      <span className="break-words text-[13.5px] leading-snug text-ink-2" title={f.label}>
+      <span className={`break-words text-[13.5px] leading-snug ${alert ? 'font-medium text-bad' : 'text-ink-2'}`} title={f.label}>
         <DecodeText text={f.label} animate={fresh} />
       </span>
       <span className="min-w-0 break-words font-mono text-[12.5px] leading-snug text-ink">
@@ -96,11 +98,12 @@ export function HighlightGrid({ items, sel }) {
   )
 }
 
-function GroupHeading({ name, count, open, onToggle }) {
+function GroupHeading({ name, count, open, onToggle, alert }) {
   const content = (
     <>
       {onToggle && <Icon name="chevron" size={13} className={`transition-transform ${open ? '' : '-rotate-90'}`} />}
-      <span>{name}</span>
+      {alert && <Icon name="alert" size={14} className="shrink-0 text-bad" />}
+      <span className={alert ? 'text-bad' : undefined}>{name}</span>
       <span className="font-normal text-ink-3">{count}</span>
       <span className="h-px flex-1 bg-line" aria-hidden="true" />
     </>
@@ -121,6 +124,7 @@ function Group({ name, items, showName, sel }) {
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState(true)
   const collapsible = items.length > 12
+  const alert = ALERT_GROUPS.has(name)
   const shown = all ? items : items.slice(0, PAGE)
 
   if (name === HIGHLIGHT_GROUP) {
@@ -134,12 +138,12 @@ function Group({ name, items, showName, sel }) {
 
   return (
     <div className="mt-5 first:mt-0">
-      {showName && <GroupHeading name={name} count={items.length} open={open} onToggle={collapsible ? () => setOpen((v) => !v) : undefined} />}
+      {showName && <GroupHeading name={name} count={items.length} open={open} alert={alert} onToggle={collapsible ? () => setOpen((v) => !v) : undefined} />}
       {open && (
         <>
           <ul>
             {shown.map((f, i) => (
-              <Row key={i} f={f} sel={sel} on={!!sel?.selected.has(recordKey(f))} />
+              <Row key={i} f={f} sel={sel} on={!!sel?.selected.has(recordKey(f))} alert={alert} />
             ))}
           </ul>
           {!all && items.length > PAGE && (
@@ -161,7 +165,8 @@ export default function Findings({ findings, sel }) {
     () => (q ? findings.filter((f) => `${f.group || ''} ${f.label} ${f.value || ''} ${f.url || ''}`.toLowerCase().includes(q)) : findings),
     [findings, q],
   )
-  const groups = groupFindings(visible)
+  // Alert groups first (results arrive mixed while the tool runs); the rest keeps the order of arrival.
+  const groups = groupFindings(visible).sort((a, b) => ALERT_GROUPS.has(b.name) - ALERT_GROUPS.has(a.name))
   const filterable = findings.length > FILTER_FROM
 
   return (

@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Fake TruffleHog: JSON results on stdout, JSON logs on stderr (like --json)."""
+import json
+import sys
+
+args = sys.argv[1:]
+log = lambda level, msg, **kw: print(json.dumps({"level": level, "logger": "trufflehog", "msg": msg, **kw}), file=sys.stderr, flush=True)
+print("ARGS=" + json.dumps(args), file=sys.stderr, flush=True)
+
+if args[0] == "git" and "missing" in args[1]:
+    log("error", "error cloning repo", repo=args[1], error="repository not found")
+    log("info-0", "finished scanning", chunks=0, bytes=0, verified_secrets=0, unverified_secrets=0)
+    sys.exit(0)
+
+repo = args[1] if args[0] == "git" else "https://github.com/acme/site.git"
+log("info-0", "running source", source_name="trufflehog - " + args[0])
+
+
+def result(detector, raw, verified, file, line, **extra):
+    meta = {"commit": "0123456789abcdef", "file": file, "email": "dev@acme.example", "repository": repo, "timestamp": "2024-05-01 10:00:00 +0000", "line": line}
+    data = {"Git": meta} if args[0] == "git" else {"Github": {**meta, "link": f"https://github.com/acme/site/blob/0123456789abcdef/{file}#L{line}"}}
+    obj = {"SourceMetadata": {"Data": data}, "DetectorName": detector, "Verified": verified, "Raw": raw, "RawV2": raw, "Redacted": extra.pop("redacted", ""), "ExtraData": extra.pop("extra", None)}
+    obj.update(extra)
+    print(json.dumps(obj), flush=True)
+
+
+result("Slack", "xoxb-unverified-token-123456", False, "config/old.env", 3)
+result("AWS", "AKIAEXAMPLEKEY0001wJalrXUtnFEMIK7MDENG", True, "deploy/settings.py", 12, redacted="AKIAEXAMPLEKEY0001", extra={"account": "123456789012", "secret_hint": "x"})
+result("AWS", "AKIAEXAMPLEKEY0001wJalrXUtnFEMIK7MDENG", True, "deploy/settings.py", 12, redacted="AKIAEXAMPLEKEY0001")
+result("Github", "ghp_unknownunknownunknown", False, "ci.yml", 7, VerificationError="rate limited")
+log("info-0", "finished scanning", chunks=10, bytes=2048, verified_secrets=1, unverified_secrets=2)

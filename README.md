@@ -18,7 +18,7 @@ To stop everything: `docker compose down` (the history stays in the `osint-data`
 
 ## Layout
 
-A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, **Domain**, **IP address** and **File**. Each category has its own page with a search field and the tools for that kind of data, shown as cards you can switch on and off (with their options right under the card). The tools land in a category on their own, from what each one accepts, so a new tool shows up in the right place without touching the interface. If you type something that belongs to another category (an email under Accounts, for example), the page offers to move it there. A file dropped anywhere opens the File category. The address keeps the page (`#/c/email`, `#/scan/ID`), so reloading loses nothing. On narrow screens the sidebar becomes a bar on top.
+A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, **Domain**, **IP address**, **File** and **Repository**. Each category has its own page with a search field and the tools for that kind of data, shown as cards you can switch on and off (with their options right under the card). The tools land in a category on their own, from what each one accepts, so a new tool shows up in the right place without touching the interface. If you type something that belongs to another category (an email under Accounts, for example), the page offers to move it there. A file dropped anywhere opens the File category. The address keeps the page (`#/c/email`, `#/scan/ID`), so reloading loses nothing. On narrow screens the sidebar becomes a bar on top.
 
 ## Analyses: connect the results
 
@@ -55,6 +55,7 @@ Each tool does something different. Where two tools overlap (Maigret and Blackbi
 | IP | **Geolocation & network** | Approximate location, ASN, provider, reverse DNS, RDAP |
 | File | **ExifTool** | All metadata: EXIF, GPS, XMP, IPTC, MakerNotes, PDF, Office, audio, video |
 | File | **Hashes & signature** | MD5, SHA-1, SHA-256, real format (from the magic bytes) and data hidden at the end of the file |
+| Repository | **TruffleHog** | Secrets and credentials (API keys, tokens, passwords, private keys) in the whole history of a Git repository, or of all the public repositories of a GitHub organization or user; verified (still working) secrets first |
 
 Tools that are not installed show up as "not installed" and do not block the others.
 
@@ -64,6 +65,7 @@ Tools that are not installed show up as "not installed" and do not block the oth
 - **PhoneInfoga** works out of the box with its local scanner. For carrier and line type you need a free key from [numverify.com](https://numverify.com): put it in `NUMVERIFY_API_KEY` in the `.env` file. The Docker build downloads the right binary for your CPU (Intel/AMD or ARM, including Apple Silicon).
 - **Ignorant** queries the services where the number asks for a registration. If a service limits the requests a warning appears: change network (IP) or try again later.
 - **Holehe** has "Password recovery" off by default, so it does not send reset emails to the target.
+- **TruffleHog** accepts a repository address (`github.com/owner/repo`, `git@github.com:owner/repo.git`, GitLab, Bitbucket or any public Git server) or `github.com/name` for all the public repositories of an organization or user. Every commit of every branch is scanned. Results come in three groups: **Verified secrets** (TruffleHog tried them against their service and they work: shown first, in red), **Verification failed** (the check could not be completed) and **Unverified secrets**. Verification makes read-only calls to the services with the secret found; switch it off in the options for an offline scan. Secret values are **masked** by default (`AKIA…3F (40 characters)`), in the results, in the log and in the reports: choose "Shown in full" only if you need them, because they are then saved in the history. Large organizations can take long: raise `TOOL_TIMEOUT` if needed, and set `GITHUB_TOKEN` to avoid GitHub's rate limit.
 
 ## Settings (optional)
 
@@ -80,6 +82,7 @@ Copy `.env.example` to `.env` and change the values:
 | `DEFAULT_PHONE_REGION` | `IT` | Country used for numbers without an international prefix (e.g. `US`, `GB`) |
 | `MAX_UPLOAD_MB` | `100` | Maximum size of an uploaded file (maximum 500) |
 | `NUMVERIFY_API_KEY` | empty | Numverify key for PhoneInfoga (carrier and line type) |
+| `GITHUB_TOKEN` | empty | GitHub token for TruffleHog: needed only for large organizations (no scope required for public repositories) |
 
 After a change: `docker compose up -d --build`.
 

@@ -6,6 +6,7 @@ export const TYPE_ICON = {
   domain: 'globe',
   ip: 'network',
   file: 'file',
+  repo: 'key',
 }
 
 export const DEFAULT_TYPES = [
@@ -15,6 +16,7 @@ export const DEFAULT_TYPES = [
   { id: 'domain', label: 'Domain', placeholder: 'example.com' },
   { id: 'ip', label: 'IP', placeholder: '8.8.8.8' },
   { id: 'file', label: 'File', placeholder: 'Drop a file here' },
+  { id: 'repo', label: 'Repository', placeholder: 'github.com/owner/repo' },
 ]
 
 // Guess the type from the typed text (the user can always change it by hand).
@@ -22,6 +24,9 @@ export const DEFAULT_TYPES = [
 export function detectType(raw) {
   const s = (raw || '').trim()
   if (!s) return null
+  // Git repositories: an SSH clone address, a .git URL or a page on a code hosting site
+  if (/^git@[^\s:]+:\S+$/.test(s) || /^(https?:\/\/)?[^\s/]+\/\S+\.git\/?$/i.test(s)) return 'repo'
+  if (/^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com|bitbucket\.org|codeberg\.org)\/[\w.-]+/i.test(s)) return 'repo'
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return 'email'
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(s)) return 'ip'
   if (s.split(':').length > 2 && /^[0-9a-f:]+$/i.test(s)) return 'ip'
@@ -39,6 +44,7 @@ export const CATEGORIES = [
   { id: 'domain', label: 'Domain', blurb: 'Subdomains, DNS records, registration data and exposed email addresses.' },
   { id: 'ip', label: 'IP address', blurb: 'Approximate location, network owner and reverse DNS of an IP address.' },
   { id: 'file', label: 'File', blurb: 'Metadata, hashes and the real format of a file. The file is deleted after the analysis.' },
+  { id: 'repo', label: 'Repository', blurb: 'Secrets and credentials exposed in a Git repository, or in all the public repositories of a GitHub organization or user.' },
 ]
 export const CATEGORY_IDS = CATEGORIES.map((c) => c.id)
 export const DEFAULT_CATEGORY = CATEGORIES[0].id

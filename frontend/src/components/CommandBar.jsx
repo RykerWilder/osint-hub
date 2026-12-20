@@ -312,6 +312,7 @@ export default function CommandBar({ meta, type, value, onValue, file, onFile, b
   let hint = null
   if (isFile) hint = `Photos, PDFs, Office documents, audio, video. Maximum ${maxMb} MB. You can also drop the file anywhere on the page.`
   else if (type === 'phone') hint = 'Best with the international prefix, for example +1.'
+  else if (type === 'repo') hint = 'A repository address (GitHub, GitLab, Bitbucket or any public Git server), or github.com/name for all the public repositories of an organization or user.'
 
   const tag = (
     <span className="prompt-tag" aria-hidden="true">

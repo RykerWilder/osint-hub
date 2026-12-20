@@ -43,8 +43,12 @@ async def run_cli(
     cwd: Path,
     on_line: Callable[[str], None],
     env_extra: dict[str, str] | None = None,
+    log_line: Callable[[str], str | None] | None = None,
 ) -> int:
     """Runs `argv` (no shell), forwarding every line to ctx.log and on_line.
+
+    `log_line` (optional) rewrites a line before it reaches the log, or hides it by returning
+    None: for tools whose output holds data that must not be stored as it is (e.g. secrets).
 
     Returns the exit code. If the task is cancelled or times out,
     the process (and its children) is terminated.
@@ -77,7 +81,9 @@ async def run_cli(
         if not line or line == last or _PROGRESS.search(line):
             return
         last = line
-        ctx.log(line)
+        shown = log_line(line) if log_line else line
+        if shown:
+            ctx.log(shown)
         on_line(line)
 
     try:
