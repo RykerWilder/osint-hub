@@ -1,4 +1,4 @@
-const PATHS = {
+export const PATHS = {
   search: (
     <>
       <circle cx="11" cy="11" r="7" />

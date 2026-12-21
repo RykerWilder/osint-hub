@@ -22,7 +22,7 @@ A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, 
 
 ## Analyses: connect the results
 
-The home page has a **New analysis** button. An analysis has a name and groups results picked from the history: whole searches, or only some of their tools. To add **single results** (for example only the Telegram and GitHub profiles found by Maigret), open the search, tick them and use **Add to analysis** at the bottom: into an existing analysis or a new one. Adding more results of the same search later keeps the ones already there; on the analysis page every result can be removed one by one. You can add or remove results at any time, rename it, write notes and download a .txt report.
+The home page has a **New analysis** button. An analysis has a name and groups results picked from the history: whole searches, or only some of their tools. To add **single results** (for example only the Telegram and GitHub profiles found by Maigret), open the search, tick them and use **Add to analysis** at the bottom: into an existing analysis or a new one. Adding more results of the same search later keeps the ones already there; on the analysis page every result can be removed one by one. You can add or remove results at any time, rename it, write notes and export it.
 
 The analysis correlates the data by itself, offline, on the results already collected:
 
@@ -32,8 +32,32 @@ The analysis correlates the data by itself, offline, on the results already coll
   - *Likely*: the same value in the results of two searches, or an account on the same platform found from different data (Instagram linked to the email, to the phone and to the username).
   - *Possible*: the part before the @ of an email is a username you searched.
 - **Platforms**: a table with the platforms where an account was found, one column per search.
+- **Score** (0-100) of every entity and account: how much it ties the searches together (in how many searches it appears, whether it is a searched value found elsewhere, the links that involve it, how many results mention it), with a confidence: high from 70, medium from 40, low below.
 
-Next to every entity, **Search** opens the right category with the value already filled in, so you can follow a lead and then add the new search to the analysis.
+The page has one tab per view:
+
+- **Overview**: key figures, a summary in plain words, the key findings (strong and likely links), the **leads to follow** (values not searched yet, best score first), what was found by type and the accounts of each searched value.
+- **Graph**: the entity graph. Three layouts (*Network*, force-directed; *Radial*, the searched values in the middle and accounts and entities in rings turned towards the searches they come from; *Columns*, by kind and type). Every node shows its type with a colour and an icon, its size follows the score; edges show the strength of the link (strong, likely, possible, plain source). The legend switches types on and off; you can draw the top 25/50/100 nodes or all of them, filter by score or keep only what is in common, find a node by name, focus on the neighbourhood of a node (1 or 2 steps), see the **shortest path** between two nodes (*Path to...* or Shift+click), go full screen and download the current view as **PNG** or **SVG**. The panel on the right shows the selected node: score, searches, tools, every connection with its reason, and the buttons to search it, open it or copy it.
+- **Entities**: sortable table with score, confidence, searches and mentions, filters by type, confidence and "in common"; a row opens the results where the value was seen.
+- **Accounts**: matrix of platforms and searched values.
+- **Links**, **Searches** (review and remove single results) and **Notes**.
+
+Next to every entity, **Search** opens the right category with the value already filled in, so you can follow a lead and then add the new search to the analysis; the graph button shows it in the graph.
+
+**Export**, from the button at the top of the page:
+
+| Format | What it holds |
+|---|---|
+| **PDF** | Report: summary, key findings, scope, entity graph, links, accounts, leads, entities, notes, method |
+| **HTML** | The same report as one self-contained page (no scripts, no external files); "Open the printable report" opens it in a tab, ready to print or save as PDF |
+| **Markdown** / **Text** | The report for wikis and tickets / the plain .txt report |
+| **Excel** (.xlsx) | One sheet per table: summary, searches, entities, links, accounts, every result, nodes and edges |
+| **CSV** (.zip) | The same tables, one CSV each; nodes.csv and edges.csv import straight into Gephi |
+| **JSON** | Everything: analysis, correlation, graph and the copies of the results |
+| **GraphML** | The entity graph with all attributes, for Gephi, yEd, Cytoscape or Maltego |
+| **STIX 2.1** | Bundle of observables (email, domain, IP, accounts, people) and their relationships, with a report and the notes, for OpenCTI, MISP and other threat-intelligence platforms |
+
+Spreadsheet cells that would start a formula are neutralised, and every export is built offline from the data already in the analysis.
 
 The analysis keeps its own copy of the results: deleting a search from the history, or the history removing old searches, does not change it. Analyses are saved in the same `osint-data` volume, in `/data/analyses/`.
 
@@ -118,10 +142,13 @@ Many theHarvester sources (Shodan, Hunter, SecurityTrails, VirusTotal...) only w
 ```
 docker-compose.yml        starts backend and frontend
 backend/
-  app/main.py             REST API + live events (SSE) + file upload + report downloads
+  app/main.py             REST API + live events (SSE) + file upload + report and export downloads
   app/manager.py          asynchronous tool execution, cancellation, persistence
   app/runner.py           launching external programs (no shell) and reading their output
   app/validators.py       validation of the entered data (phone numbers too, E.164 format)
+  app/correlate.py        analyses: entities, links and accounts found across the searches
+  app/graph.py            analyses: entity graph, scores and the layout of the printed graph
+  app/export.py           analyses: PDF, HTML, Markdown, Excel, CSV, JSON, GraphML and STIX exports
   app/tools/              one file per tool
   wrappers/               small launcher scripts for Blackbird, Ignorant, Instaloader, Toutatis, Photon and SpiderFoot
   tests/                  tests with fake tools

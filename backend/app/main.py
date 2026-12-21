@@ -1,4 +1,4 @@
-"""HTTP API (Starlette): tools, scans, live events (SSE) and TXT reports."""
+"""HTTP API (Starlette): tools, scans, live events (SSE), TXT reports and analysis exports."""
 from __future__ import annotations
 
 import asyncio
@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response, Strea
 from starlette.routing import Route
 
 from . import analyses as analyses_mod
+from . import export as export_mod
 from . import report
 from .correlate import correlate
 from .config import load_settings
@@ -296,7 +297,9 @@ def _sources_from_body(request: Request, raw: Any) -> list[dict[str, Any]]:
 
 
 def _analysis_full(a: dict[str, Any]) -> dict[str, Any]:
-    return {**a, "correlation": correlate(a["sources"])}
+    corr = correlate(a["sources"])
+    corr["summary"] = export_mod.narrative(corr)
+    return {**a, "correlation": corr}
 
 
 async def analyses_list(request: Request) -> Response:
@@ -380,6 +383,30 @@ async def analysis_report(request: Request) -> Response:
     return _txt_response(text, f"{safe_app}-analysis-{slug}.txt")
 
 
+async def analysis_export(request: Request) -> Response:
+    """The analysis in one of the export formats (PDF, HTML, Markdown, TXT, Excel, CSV, JSON, GraphML, STIX).
+    With ?inline=1 the HTML and PDF reports open in the browser instead of being downloaded."""
+    a = _analysis_or_404(request)
+    fmt = request.path_params["fmt"]
+    if fmt not in export_mod.FORMATS:
+        raise HTTPException(404, f"Unknown format. Available: {', '.join(export_mod.FORMATS)}.")
+    app_name = request.app.state.settings.app_name
+    corr = correlate(a["sources"])
+    try:
+        body = await asyncio.to_thread(export_mod.render, fmt, a, corr, app_name, analyses_mod.render_text)
+    except ImportError:
+        raise HTTPException(503, "The PDF library is not installed: rebuild the backend image (docker compose up -d --build).")
+    name = export_mod.filename(app_name, a, fmt)
+    inline = request.query_params.get("inline") == "1" and fmt in ("html", "pdf")
+    headers = {
+        "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{name}"',
+        "Cache-Control": "no-store",
+        # The report shows data taken from the web: no script, no external resource, ever
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'",
+    }
+    return Response(body, media_type=export_mod.FORMATS[fmt]["media"], headers=headers)
+
+
 async def http_error(request: Request, exc: HTTPException) -> Response:
     return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
@@ -403,6 +430,7 @@ routes = [
     Route("/api/analyses/{analysis_id}/sources/{source_id}", analysis_source_delete, methods=["DELETE"]),
     Route("/api/analyses/{analysis_id}/records/remove", analysis_record_remove, methods=["POST"]),
     Route("/api/analyses/{analysis_id}/report.txt", analysis_report),
+    Route("/api/analyses/{analysis_id}/export/{fmt}", analysis_export),
 ]
 
 app = Starlette(routes=routes, lifespan=lifespan, exception_handlers={HTTPException: http_error})

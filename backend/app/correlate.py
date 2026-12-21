@@ -21,6 +21,8 @@ import re
 from collections import defaultdict
 from typing import Any, Iterable
 
+from .graph import SEARCHABLE, build_graph, score_entities
+
 ENTITY_TYPES = ("email", "phone", "username", "name", "domain", "ip")
 
 # Groups whose findings are accounts on a platform: the label is the platform, not a domain to study
@@ -281,7 +283,7 @@ def correlate(sources: list[dict[str, Any]]) -> dict[str, Any]:
 
     ent_list = sorted(entities.values(), key=lambda e: (-len(e["sources"]), ENTITY_TYPES.index(e["type"]), e["value"]))
     counts = {t: len(by_type[t]) for t in ENTITY_TYPES}
-    return {
+    result = {
         "entities": ent_list,
         "links": links,
         "platforms": sorted(platforms.values(), key=lambda p: (-len(p["hits"]), p["key"])),
@@ -290,9 +292,21 @@ def correlate(sources: list[dict[str, Any]]) -> dict[str, Any]:
             "entities": len(entities),
             "by_type": counts,
             "links": len(links),
+            "by_strength": {k: sum(1 for l in links if l["strength"] == k) for k in ("strong", "medium", "weak")},
             "shared_platforms": len(shared_platforms),
+            "shared_entities": sum(1 for e in entities.values() if len(e["sources"]) > 1),
+            "findings": sum(len(j.get("findings", [])) for s in sources for j in s.get("jobs", [])),
         },
     }
+    score_entities(result)
+    # Leads worth a new search: values not searched yet, the ones that tie the searches together first
+    result["pivots"] = [
+        _ref(e) | {"score": e["score"], "confidence": e["confidence"], "sources": len(e["sources"])}
+        for e in sorted(ent_list, key=lambda e: (-e["score"], e["value"]))
+        if e["type"] in SEARCHABLE and not e["targets"]
+    ][:12]
+    result["graph"] = build_graph(sources, result)
+    return result
 
 
 def _ref(e: dict[str, Any]) -> dict[str, Any]:

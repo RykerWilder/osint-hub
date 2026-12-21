@@ -72,4 +72,5 @@ export const addAnalysisSources = (id, sources) => request(`/api/analyses/${id}/
 export const removeAnalysisSource = (id, sourceId) => request(`/api/analyses/${id}/sources/${sourceId}`, { method: 'DELETE' })
 export const removeAnalysisRecord = (id, sourceId, tool, record) =>
   request(`/api/analyses/${id}/records/remove`, json('POST', { source_id: sourceId, tool, record }))
-export const analysisReportUrl = (id) => `/api/analyses/${id}/report.txt`
+// Exports: pdf, html, md, txt, xlsx, csv (zip), json, graphml, stix. `inline` opens HTML/PDF in the browser.
+export const analysisExportUrl = (id, fmt, { inline = false } = {}) => `/api/analyses/${id}/export/${fmt}${inline ? '?inline=1' : ''}`

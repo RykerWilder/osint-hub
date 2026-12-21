@@ -185,9 +185,9 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/bin:${PATH}"
 
 # libimage-exiftool-perl: ExifTool for the "File" section; libcairo2: required by Maigret for its reports;
-# git: TruffleHog and Gitleaks clone the repositories they scan.
+# git: TruffleHog and Gitleaks clone the repositories they scan; fonts-dejavu-core: Unicode fonts for the PDF reports.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libxml2 libxslt1.1 libcairo2 ca-certificates libimage-exiftool-perl git \
+ && apt-get install -y --no-install-recommends libxml2 libxslt1.1 libcairo2 ca-certificates libimage-exiftool-perl git fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 10001 app \
  && mkdir -p /data /opt/bin \

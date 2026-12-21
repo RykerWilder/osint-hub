@@ -113,6 +113,16 @@ def test_analysis_api(api):
     assert status == 200 and "attachment" in headers["Content-Disposition"]
     assert "LINKS FOUND" in body.decode() and "same person?" in body.decode()
 
+    # every export format, and an unknown one
+    for fmt, magic in {"pdf": b"%PDF", "html": b"<!DOCTYPE html>", "md": b"# Mario", "txt": b"====", "xlsx": b"PK", "csv": b"PK",
+                       "json": b"{", "graphml": b"<?xml", "stix": b"{"}.items():
+        status, headers, body = call(api, "GET", f"/api/analyses/{a['id']}/export/{fmt}")
+        assert status == 200 and body.startswith(magic), fmt
+        assert headers["Content-Disposition"].startswith("attachment") and "script-src" not in headers["Content-Security-Policy"]
+    status, headers, _ = call(api, "GET", f"/api/analyses/{a['id']}/export/html?inline=1")
+    assert headers["Content-Disposition"].startswith("inline")
+    assert call(api, "GET", f"/api/analyses/{a['id']}/export/docx")[0] == 404
+
     a = json.loads(call(api, "DELETE", f"/api/analyses/{a['id']}/sources/{s_user}")[2])
     assert len(a["sources"]) == 1
     assert call(api, "DELETE", f"/api/analyses/{a['id']}/sources/{s_user}")[0] == 404
@@ -154,3 +164,84 @@ def test_single_records(api):
     a = json.loads(call(api, "POST", f"/api/analyses/{a['id']}/records/remove", {"source_id": s_user, "tool": "maigret", "record": record})[2])
     assert [j["tool"] for j in a["sources"][0]["jobs"]] == ["blackbird"]
     assert call(api, "POST", f"/api/analyses/{a['id']}/records/remove", {"source_id": s_user, "tool": "maigret", "record": record})[0] == 404
+
+
+# ---------------------------------------------------------------- graph, scores and exports
+def _case():
+    return [
+        src("a", "email", "mario@example.com", ("holehe", [F("instagram.com", url="https://instagram.com", group="Linked accounts")])),
+        src("b", "domain", "example.com", ("theharvester", [F("Email", "mario@example.com", group="Emails"), F("Email", "info@example.com", group="Emails"), F("mail.example.com", "93.184.216.34", group="Hosts")])),
+        src("d", "username", "mario", ("maigret", [F("Instagram", "fullname: Mario Rossi", "https://www.instagram.com/mario", "Profiles")])),
+    ]
+
+
+def test_graph_scores_and_pivots():
+    c = correlate(_case())
+    g = c["graph"]
+    ids = {n["id"]: n for n in g["nodes"]}
+    # a searched value is one node, with the searches where it appears
+    email = ids["email:mario@example.com"]
+    assert email["kind"] == "target" and email["searched"] and set(email["sources"]) == {"a", "b"}
+    assert email["score"] >= 70 and email["confidence"] == "high"
+    assert ids["platform:instagram"]["shared"] and ids["platform:instagram"]["degree"] == 2
+    edge = next(e for e in g["edges"] if {e["source"], e["target"]} == {"domain:example.com", "email:mario@example.com"})
+    # found by theHarvester in the domain search and an email of the domain: one strong edge with both reasons
+    assert edge["strength"] == "strong" and "theharvester" in edge["label"] and "belongs to the domain" in edge["label"]
+    assert any(e["relation"] == "email_username" and e["strength"] == "weak" for e in g["edges"])
+    assert g["stats"]["components"] == 1 and g["stats"]["nodes"] == len(g["nodes"])
+    # leads: not searched, searchable, best first
+    pivots = [p["value"] for p in c["pivots"]]
+    assert "info@example.com" in pivots and "mario@example.com" not in pivots and "93.184.216.34" not in pivots
+    assert all(c["pivots"][i]["score"] >= c["pivots"][i + 1]["score"] for i in range(len(pivots) - 1))
+    assert c["stats"]["by_strength"]["strong"] >= 2 and c["stats"]["findings"] == 5
+
+
+def test_exports_content():
+    import csv
+    import io
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from app import export
+    from app.analyses import render_text
+
+    sources = _case()
+    sources[2]["jobs"][0]["findings"].append(F("Bio", "=HYPERLINK(\"http://x\")", group="Profile"))
+    a = {"id": "abcdef0123", "name": "Caso <Mario>", "notes": "note <b>here</b>", "created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-01T11:00:00+00:00", "sources": sources}
+    c = correlate(sources)
+    render = lambda fmt: export.render(fmt, a, c, "osint-hub", render_text)  # noqa: E731
+
+    html = render("html").decode()
+    assert "<script" not in html and "Caso &lt;Mario&gt;" in html and "note &lt;b&gt;here&lt;/b&gt;" in html and "<svg" in html
+    assert render("pdf").startswith(b"%PDF")
+    md = render("md").decode()
+    assert md.startswith("# Caso <Mario>") and "## Key findings" in md
+
+    with zipfile.ZipFile(io.BytesIO(render("csv"))) as z:
+        assert {"entities.csv", "links.csv", "accounts.csv", "findings.csv", "nodes.csv", "edges.csv"} <= set(z.namelist())
+        findings = list(csv.reader(io.StringIO(z.read("findings.csv").decode("utf-8-sig"))))
+        cells = [x for row in findings for x in row]
+        assert "'=HYPERLINK(\"http://x\")" in cells  # a formula is neutralised
+    with zipfile.ZipFile(io.BytesIO(render("xlsx"))) as z:
+        assert "xl/workbook.xml" in z.namelist() and "xl/worksheets/sheet3.xml" in z.namelist()
+        ET.fromstring(z.read("xl/worksheets/sheet3.xml"))
+
+    root = ET.fromstring(render("graphml"))
+    ns = {"g": "http://graphml.graphdrawing.org/xmlns"}
+    assert len(root.findall(".//g:node", ns)) == len(c["graph"]["nodes"]) and len(root.findall(".//g:edge", ns)) == len(c["graph"]["edges"])
+
+    data = json.loads(render("json"))
+    assert data["analysis"]["name"] == "Caso <Mario>" and data["correlation"]["graph"]["nodes"]
+
+    bundle = json.loads(render("stix"))
+    types = {o["type"] for o in bundle["objects"]}
+    assert {"email-addr", "domain-name", "ipv4-addr", "user-account", "relationship", "report", "note"} <= types
+    ids = {o["id"] for o in bundle["objects"]}
+    for o in bundle["objects"]:
+        if o["type"] == "relationship":
+            assert o["source_ref"] in ids and o["target_ref"] in ids
+    # observables get the deterministic id of the STIX specification: the same value has the same id in every export
+    import uuid
+
+    email = next(o for o in bundle["objects"] if o["type"] == "email-addr" and o["value"] == "mario@example.com")
+    assert email["id"] == "email-addr--" + str(uuid.uuid5(uuid.UUID("00abedb4-aa42-466c-9c01-fed23315a9b7"), '{"value":"mario@example.com"}'))
