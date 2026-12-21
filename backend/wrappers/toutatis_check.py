@@ -108,15 +108,30 @@ def lookup(username):
         return {"type": "note", "code": _code(exc), "message": str(exc)[:200], "part": "lookup"}
     if res.get("error"):
         return {"type": "note", "code": "rate_limited", "message": "Instagram is limiting the lookup requests", "part": "lookup"}
-    data = res.get("user") or {}
-    if data.get("message") and not (data.get("obfuscated_email") or data.get("obfuscated_phone")):
-        msg = str(data["message"])
-        code = "no_lookup" if msg == "No users found" else "error"
-        return {"type": "note", "code": code, "message": msg[:200], "part": "lookup"}
+    data = res.get("user")
+    if not isinstance(data, dict):
+        return {"type": "note", "code": "no_lookup", "message": f"unexpected answer ({type(data).__name__})", "part": "lookup"}
+    # The masked contacts are at the top of the answer; some answers carry them inside "user" too.
+    inner = data.get("user") if isinstance(data.get("user"), dict) else {}
+    email = data.get("obfuscated_email") or inner.get("obfuscated_email")
+    phone = data.get("obfuscated_phone") or inner.get("obfuscated_phone")
+    if not (email or phone):
+        # Nothing to show: say what Instagram answered (status, message and field names, no values),
+        # so an answer that changed format can be recognised from the log.
+        msg = str(data.get("message") or "").strip()
+        fields = ", ".join(sorted(str(k) for k in data)[:25]) or "none"
+        return {
+            "type": "note",
+            "code": "no_lookup",
+            "message": msg[:200] or "no masked email or phone in the answer",
+            "status": str(data.get("status") or "")[:20] or None,
+            "fields": fields,
+            "part": "lookup",
+        }
     return {
         "type": "lookup",
-        "obfuscated_email": data.get("obfuscated_email") or None,
-        "obfuscated_phone": str(data.get("obfuscated_phone") or "") or None,
+        "obfuscated_email": email or None,
+        "obfuscated_phone": str(phone or "") or None,
         "has_valid_phone": data.get("has_valid_phone"),
         "whatsapp": data.get("can_wa_reset"),
     }

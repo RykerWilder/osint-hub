@@ -3,6 +3,8 @@
   acme.shop    business account with public email and phone; masked email and phone
   quiet.user   personal account; Instagram shows no masked contacts
   busy.user    the account data hits the rate limit; the lookup works
+  open.user    the lookup answers "ok" with no masked contacts
+  deep.user    the lookup has the masked email inside "user"
   ghost        does not exist
 
 The session "123%3Agood" works; any other session gets an answer without the account data.
@@ -24,7 +26,7 @@ ACCOUNTS = {
         "public_email": "", "public_phone_number": "", "hd_profile_pic_url_info": {"url": "https://scontent.cdninstagram.com/q.jpg"},
     },
 }
-IDS = {"acme.shop": "4242", "quiet.user": "777", "busy.user": "999"}
+IDS = {"acme.shop": "4242", "quiet.user": "777", "busy.user": "999", "open.user": "555", "deep.user": "556"}
 
 
 def getInfo(username, sessionId):
@@ -43,4 +45,8 @@ def getInfo(username, sessionId):
 def advanced_lookup(username):
     if username in ("acme.shop", "busy.user"):
         return {"user": {"obfuscated_email": "i**o@a**e.example", "obfuscated_phone": "+39 *** ****67", "status": "ok"}, "error": None}
+    if username == "open.user":
+        return {"user": {"status": "ok", "lookup_source": "username", "email_sent": False}, "error": None}
+    if username == "deep.user":
+        return {"user": {"status": "ok", "user": {"obfuscated_email": "d**p@g***l.com"}}, "error": None}
     return {"user": {"message": "No users found", "status": "fail"}, "error": None}

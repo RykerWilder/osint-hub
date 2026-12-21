@@ -924,7 +924,22 @@ def test_toutatis_without_session_and_failures(tmp_path, monkeypatch):
     assert job.status == "done" and job.summary == "No Instagram profile with this username" and not job.findings
 
     job = run_toutatis(tmp_path / "f", "quiet.user", monkeypatch)
-    assert job.status == "done" and job.summary == "No data: set INSTAGRAM_SESSIONID for the account data"
+    assert job.status == "done" and job.summary == "No masked contacts shown; set INSTAGRAM_SESSIONID for the account data"
+
+    # No session and an "ok" answer without masked contacts: not an error, and the log says what came back.
+    job = run_toutatis(tmp_path / "h", "open.user", monkeypatch)
+    assert job.status == "done", job.error
+    assert job.summary == "No masked contacts shown; set INSTAGRAM_SESSIONID for the account data"
+    assert "[-] No masked email or phone: no masked email or phone in the answer (status: ok; fields: email_sent, lookup_source, status)" in job.logs
+    assert not any("exited with an error" in l for l in job.logs)
+
+    job = run_toutatis(tmp_path / "i", "open.user", monkeypatch, session="expired")
+    assert job.status == "done" and job.summary == "No masked contacts shown; INSTAGRAM_SESSIONID was not accepted"
+
+    # Masked contacts nested inside "user" are found too.
+    job = run_toutatis(tmp_path / "j", "deep.user", monkeypatch)
+    assert job.status == "done" and job.summary == "account data not read (session), masked email"
+    assert {f.label: f.value for f in job.findings} == {"Masked email": "d**p@g***l.com"}
 
     job = run_toutatis(tmp_path / "g", "mario-rossi", monkeypatch)
     assert job.status == "done" and job.summary == "Not a valid Instagram username"

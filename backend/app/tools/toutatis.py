@@ -22,10 +22,10 @@ GROUP_CONTACTS = "Contacts"
 GROUP_ACCOUNT = "Profiles"
 
 NOTE_TEXT = {
-    "no_session": "Without INSTAGRAM_SESSIONID only the masked email and phone are read: set it in the .env file for the account data (see the README).",
+    "no_session": "Without INSTAGRAM_SESSIONID only the masked email and phone can be read, when Instagram shows them: set it in the .env file for the account data (see the README).",
     "session_invalid": "Instagram did not accept INSTAGRAM_SESSIONID (expired or logged out): only the masked email and phone are read.",
     "rate_limited": "Instagram is limiting the requests from this network: try again later.",
-    "no_lookup": "Instagram did not show the masked email and phone of this account.",
+    "no_lookup": "Instagram did not show a masked email or phone for this account (not every account has them, and Instagram may hide them from requests without a session).",
     "connection": "Instagram could not be reached",
 }
 
@@ -148,6 +148,9 @@ class Toutatis(CliTool):
         if kind == "lookup":
             found = [x for x, k in (("email", "obfuscated_email"), ("phone", "obfuscated_phone")) if row.get(k)]
             return "[+] Masked " + " and ".join(found) + " found" if found else "[-] No masked email or phone"
+        if kind == "note" and row.get("code") == "no_lookup":
+            extra = f" (status: {row['status']}; fields: {row.get('fields')})" if row.get("status") or row.get("fields") else ""
+            return f"[-] No masked email or phone: {row.get('message')}{extra}"
         if kind in ("error", "note"):
             return f"[!] {row.get('code')}: {row.get('message')}"
         if kind == "done":
@@ -186,14 +189,21 @@ class Toutatis(CliTool):
             ctx.log(f"[i] {text}")
         masked = [x for x, k in (("email", "obfuscated_email"), ("phone", "obfuscated_phone")) if lk.get(k)]
         if p is None and not masked:
+            # A real failure (network, rate limit, unexpected answer) is an error; "nothing to show" is not.
+            failure = next((n for n in state["notes"] if n.get("code") not in ("no_session", "no_lookup", "session_invalid")), None)
+            if failure:
+                text = NOTE_TEXT.get(failure.get("code")) or f"Toutatis could not read the account: {str(failure.get('message'))[:200]}"
+                if failure.get("code") == "connection":
+                    text = f"{text}: {str(failure.get('message'))[:160]}"
+                raise ToolError(text)
             codes = {n.get("code") for n in state["notes"]}
-            if "no_lookup" in codes and codes <= {"no_lookup", "no_session"}:
-                ctx.set_summary("No data: set INSTAGRAM_SESSIONID for the account data" if "no_session" in codes else "No data from Instagram")
-                return
-            first = next((n for n in state["notes"] if n.get("code") not in ("no_session", "no_lookup")), None)
-            if first:
-                raise ToolError(NOTE_TEXT.get(first.get("code")) or f"Toutatis could not read the account: {str(first.get('message'))[:200]}")
-            raise ToolError(f"Toutatis exited with an error (code {code}). Open the log for details.")
+            if "no_session" in codes:
+                ctx.set_summary("No masked contacts shown; set INSTAGRAM_SESSIONID for the account data")
+            elif "session_invalid" in codes:
+                ctx.set_summary("No masked contacts shown; INSTAGRAM_SESSIONID was not accepted")
+            else:
+                ctx.set_summary("No data from Instagram")
+            return
 
         parts = []
         if p is not None:

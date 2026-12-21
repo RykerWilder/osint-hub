@@ -24,10 +24,10 @@ export const WIKI = {
     notes: 'A private profile shows only its public header. Every post is one request to Instagram, so reading many posts without a logged-in session quickly hits its rate limit. Places are visible only with a session.',
   },
   toutatis: {
-    what: 'Reads an Instagram account and the contacts tied to it. With an Instagram session it reads the account data seen by the app; without one it still reads the masked email and phone that Instagram shows on its password recovery page. Nothing is sent to the target.',
+    what: 'Reads an Instagram account and the contacts tied to it. With an Instagram session it reads the account data seen by the app; without one it asks Instagram for the masked email and phone shown on its password recovery page. Nothing is sent to the target.',
     finds: 'User ID, full name, followers, following and posts count, category, whether the account is private, verified, business or linked to WhatsApp, the link in bio and the profile picture. For business accounts the public email, phone and address. Always, when Instagram shows them, the masked email and phone (e.g. i**o@a**e.example, +39 *** ****67).',
     when: 'With a username that belongs to an Instagram account, to find a way to contact or identify the person: the masked email and phone confirm or rule out an address or a number found with the other tools.',
-    notes: 'The account data needs INSTAGRAM_SESSIONID in the .env file, the same session used by Instaloader (best a secondary account). Instagram limits these requests quickly: if it happens, try again later. The masked contacts show only a few characters: they confirm a guess, they do not reveal the full value.',
+    notes: 'The account data needs INSTAGRAM_SESSIONID in the .env file, the same session used by Instaloader (best a secondary account). Instagram limits these requests quickly: if it happens, try again later. The masked contacts show only a few characters: they confirm a guess, they do not reveal the full value. Instagram does not show them for every account and may hide them from requests without a session.',
   },
   holehe: {
     what: 'Checks on more than 100 websites whether an email address is registered, using their sign-up and login pages.',
