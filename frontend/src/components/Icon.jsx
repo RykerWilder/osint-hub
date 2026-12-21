@@ -179,6 +179,12 @@ export const PATHS = {
       <path d="M10.7 12.3L21 2M17 6l3 3M14.5 8.5l2.5 2.5" />
     </>
   ),
+  compass: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M15.5 8.5l-2 5-5 2 2-5 5-2z" />
+    </>
+  ),
   sliders: (
     <>
       <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />

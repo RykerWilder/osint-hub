@@ -5,6 +5,7 @@ import { eventsUrl } from './api.js'
 const SCAN_HASH = /^#\/scan\/([a-f0-9]{10})$/
 const CATEGORY_HASH = /^#\/c\/([a-z]+)$/
 const WIKI_HASH = /^#\/wiki(?:\/([a-z_]+))?$/
+const EXTERNAL_HASH = /^#\/external(?:\/([a-z0-9_]+))?$/
 const ANALYSIS_HASH = /^#\/analysis\/(new|[a-f0-9]{10})$/
 const readRoute = () => {
   const h = window.location.hash
@@ -16,13 +17,16 @@ const readRoute = () => {
   if (an) return an[1] === 'new' ? { page: 'analysis-new', scanId: null, category: null } : { page: 'analysis', analysisId: an[1], scanId: null, category: null }
   const wiki = h.match(WIKI_HASH)
   if (wiki) return { page: 'wiki', toolId: wiki[1] || null, scanId: null, category: null }
+  const ext = h.match(EXTERNAL_HASH)
+  if (ext) return { page: 'external', siteId: ext[1] || null, scanId: null, category: null }
   return { page: 'home', scanId: null, category: null }
 }
 
 /**
  * Where the page is, read from the address: #/ is the home page, #/c/TYPE a category page,
  * #/scan/ID an open search, #/analysis/new and #/analysis/ID the analyses,
- * #/wiki the tool wiki (#/wiki/TOOL opens it at one tool).
+ * #/wiki the tool wiki (#/wiki/TOOL opens it at one tool),
+ * #/external the external sites (#/external/SITE opens it at one site).
  * Reloading the page loses nothing.
  */
 export function useRoute() {

@@ -39,6 +39,12 @@ export default function Sidebar({ name, tools, page, category, analyses = [], an
               <span className="min-w-0 flex-1 truncate">Home</span>
             </a>
           </li>
+          <li className="shrink-0">
+            <a href="#/external" className="navitem lg:w-full" aria-current={page === 'external' ? 'page' : undefined}>
+              <Icon name="compass" size={16} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">External sites</span>
+            </a>
+          </li>
           <li className="shrink-0 lg:hidden">
             <a href="#/analysis/new" className="navitem" aria-current={page === 'analysis-new' || page === 'analysis' ? 'page' : undefined}>
               <Icon name="layers" size={16} className="shrink-0" />

@@ -2,7 +2,7 @@ import Icon from './Icon.jsx'
 import { CATEGORIES, TYPE_ICON } from '../lib/types.js'
 import { fmtDate } from '../lib/format.js'
 
-/** Home page: the tool wiki, the analyses and the categories to run a search from. */
+/** Home page: the tool wiki, the external sites, the analyses and the categories to run a search from. */
 export default function HomePage({ analyses, tools }) {
   return (
     <div className="mx-auto w-full max-w-[1000px] px-4 pb-16 pt-[clamp(1.5rem,7vh,4.5rem)] sm:px-6">
@@ -18,6 +18,17 @@ export default function HomePage({ analyses, tools }) {
         <span className="min-w-0 flex-1">
           <span className="block text-[18px] font-semibold">Tool wiki</span>
           <span className="block text-[14px] text-ink-2">What every integrated tool does, what it finds and when to use it.</span>
+        </span>
+        <Icon name="chevronRight" size={20} className="shrink-0 text-signal" />
+      </a>
+
+      <a href="#/external" className="mt-3 flex items-center gap-4 rounded-ctl border border-line bg-raised p-5 transition-colors hover:border-signal">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-ctl border border-signal/60 text-signal">
+          <Icon name="compass" size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[18px] font-semibold">External sites</span>
+          <span className="block text-[14px] text-ink-2">OSINT sites and services not integrated in the hub, such as face search and link analysis, with what each one is for.</span>
         </span>
         <Icon name="chevronRight" size={20} className="shrink-0 text-signal" />
       </a>

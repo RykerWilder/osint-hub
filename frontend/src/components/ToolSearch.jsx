@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import { CATEGORIES, TYPE_ICON } from '../lib/types.js'
+import { EXTERNAL } from '../lib/external.js'
 
 const LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]))
 const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -10,6 +11,7 @@ const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u
  * A tool that takes more kinds of data (Blackbird: username and email) gives one result per category.
  * Names that start with the text come first, then names that contain it, then the category, then a word
  * of the description (from 3 letters on, so a single letter does not list every tool).
+ * The external sites (FaceCheck.ID, Maltego...) are found by name too and open the External sites page.
  */
 export function searchTools(tools, query) {
   const q = norm(query.trim())
@@ -26,6 +28,16 @@ export function searchTools(tools, query) {
     else continue
     for (const a of t.accepts) if (LABEL[a]) scored.push({ key: `${t.id}:${a}`, tool: t, category: a, score })
   }
+  for (const s of EXTERNAL) {
+    const name = norm(s.name)
+    const id = norm(s.id)
+    let score
+    if (name.startsWith(q) || id.startsWith(q)) score = 0
+    else if (name.includes(q) || id.includes(q)) score = 1
+    else if (q.length >= 3 && norm(s.what).split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) score = 3
+    else continue
+    scored.push({ key: `external:${s.id}`, tool: s, external: true, score })
+  }
   return scored.sort((x, y) => x.score - y.score).slice(0, 8)
 }
 
@@ -39,7 +51,7 @@ export default function ToolSearch({ tools }) {
   const shown = open && query.trim() !== ''
 
   const go = (r) => {
-    window.location.hash = `#/c/${r.category}`
+    window.location.hash = r.external ? `#/external/${r.tool.id}` : `#/c/${r.category}`
     setQuery('')
     setOpen(false)
     input.current?.blur()
@@ -110,8 +122,8 @@ export default function ToolSearch({ tools }) {
               >
                 <span className="min-w-0 flex-1 truncate">{r.tool.name}</span>
                 <span className="inline-flex shrink-0 items-center gap-1 text-[12px] text-ink-3">
-                  <Icon name={TYPE_ICON[r.category] || 'search'} size={12} />
-                  {LABEL[r.category]}
+                  <Icon name={r.external ? 'compass' : TYPE_ICON[r.category] || 'search'} size={12} />
+                  {r.external ? 'External site' : LABEL[r.category]}
                 </span>
               </li>
             ))
