@@ -17,6 +17,9 @@ services:
       # Optional: "sessionid" cookie of an Instagram account for Instaloader (more posts, places, private profiles you follow)
       # and Toutatis (account data, public email and phone).
       INSTAGRAM_SESSIONID: ${INSTAGRAM_SESSIONID:-}
+      # Optional: API keys for SpiderFoot's modules on leaks and people (Have I Been Pwned, DeHashed, Intelligence X...),
+      # e.g. haveibeenpwned=KEY,dehashed=EMAIL:KEY. See .env.example.
+      SPIDERFOOT_API_KEYS: ${SPIDERFOOT_API_KEYS:-}
     volumes:
       - osint-data:/data
       # Optional: API keys for theHarvester (Shodan, Hunter, SecurityTrails...).

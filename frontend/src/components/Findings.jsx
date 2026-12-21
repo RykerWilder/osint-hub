@@ -8,7 +8,7 @@ const PAGE = 40
 const FILTER_FROM = 30 // above this number of results the filter box appears
 export const HIGHLIGHT_GROUP = 'Highlights'
 // Groups that need attention first (e.g. live credentials found by TruffleHog): shown on top, in red.
-export const ALERT_GROUPS = new Set(['Verified secrets'])
+export const ALERT_GROUPS = new Set(['Verified secrets', 'Leaks and breaches'])
 
 // A result is "new" only if it arrived a few seconds ago: opening and closing panels does not replay the effect.
 /** Identity of a result, the same the server uses: group, label, value, url. */

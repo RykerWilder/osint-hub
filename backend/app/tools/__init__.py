@@ -19,6 +19,7 @@ from .instaloader import Instaloader
 from .maigret import Maigret
 from .phoneinfoga import PhoneInfoga
 from .photon import Photon
+from .spiderfoot import SpiderFoot
 from .theharvester import TheHarvester
 from .toutatis import Toutatis
 from .trufflehog import TruffleHog
@@ -41,6 +42,7 @@ TOOLS: tuple[Tool, ...] = (
     Gitleaks(),
     Instaloader(),
     Toutatis(),
+    SpiderFoot(),
 )
 REGISTRY: dict[str, Tool] = {t.id: t for t in TOOLS}
 

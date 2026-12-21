@@ -29,6 +29,12 @@ export const WIKI = {
     when: 'With a username that belongs to an Instagram account, to find a way to contact or identify the person: the masked email and phone confirm or rule out an address or a number found with the other tools.',
     notes: 'The account data needs INSTAGRAM_SESSIONID in the .env file, the same session used by Instaloader (best a secondary account). Instagram limits these requests quickly: if it happens, try again later. The masked contacts show only a few characters: they confirm a guess, they do not reveal the full value. Instagram does not show them for every account and may hide them from requests without a session.',
   },
+  spiderfoot: {
+    what: 'Runs the modules of SpiderFoot about people on a username, an email address, a phone number or a domain, and follows the leads by itself: an email leads to its Gravatar profile, the username in it to the GitHub and Keybase accounts, and so on. Its modules about DNS, ports and network reputation are left out.',
+    finds: 'Accounts and social profiles, full names, other emails and usernames, places, PGP keys, code repositories, Wikipedia edits and crypto addresses. With an email: whether it is a disposable address and the WikiLeaks documents that mention it. With a phone number: carrier and country. With a domain: the emails of the people who work there (email-format.com, Skymem, PGP keyservers, code on grep.app). With API keys, also the breaches and the leak sites (Have I Been Pwned, Intelligence X), the reputation of an email (EmailRep) and more emails of a domain (Hunter, Snov.io).',
+    when: 'After the faster tools, to connect what they found: SpiderFoot passes every new email or username to the other modules, so it finds links one step further. With an organization domain, to get the people behind it rather than its servers.',
+    notes: 'Without keys only its free modules run, and some of them depend on services that can be slow or stop answering: two runs can differ. Keys go in SPIDERFOOT_API_KEYS in the .env file (see .env.example). The account search uses the same site list as Blackbird: switch it off in the options if Blackbird is on. A scan with many leads can take several minutes.',
+  },
   holehe: {
     what: 'Checks on more than 100 websites whether an email address is registered, using their sign-up and login pages.',
     finds: 'The sites where the address has an account and, when a site reveals it, extra details such as part of the recovery phone number or email.',

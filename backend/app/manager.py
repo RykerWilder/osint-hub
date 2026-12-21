@@ -29,6 +29,7 @@ class JobContext:
         self.job = job
         self.workdir = workdir
         self.input_path: Path | None = scan.input_path  # uploaded file (only "file" scans)
+        self.target_type: str = scan.type  # username, email, phone... (for tools that accept more than one)
         self.settings: Settings = manager.settings
         self._seen: set[tuple] = {f.key() for f in job.findings}
 

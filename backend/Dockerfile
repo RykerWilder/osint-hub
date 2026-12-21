@@ -70,6 +70,18 @@ RUN mkdir -p /opt/photon \
       && rm -rf /opt/photon/.git ) \
  || { rm -rf /opt/photon/.venv; echo ">>> WARNING: Photon was not installed (see the error above)."; }
 
+# SpiderFoot: installed from source (clone + dependencies in a dedicated environment). Only its modules about
+# people (accounts, emails, usernames, names, phone numbers, leaks) are used: see backend/app/tools/spiderfoot.py.
+# To pin a version: docker compose build --build-arg SPIDERFOOT_REF=<tag or branch> backend
+# If the install fails the build goes on and the tool shows up as "not installed" in the UI.
+ARG SPIDERFOOT_REF=""
+RUN mkdir -p /opt/spiderfoot \
+ && ( git clone --depth 1 ${SPIDERFOOT_REF:+--branch ${SPIDERFOOT_REF}} https://github.com/smicallef/spiderfoot.git /opt/spiderfoot \
+      && uv venv --python 3.12 /opt/spiderfoot/.venv \
+      && uv pip install --python /opt/spiderfoot/.venv/bin/python -r /opt/spiderfoot/requirements.txt \
+      && rm -rf /opt/spiderfoot/.git ) \
+ || { rm -rf /opt/spiderfoot/.venv; echo ">>> WARNING: SpiderFoot was not installed (see the error above)."; }
+
 # PhoneInfoga: official release binary, picked by CPU architecture.
 # (The project's install script asks questions on ARM machines such as Apple Silicon, so it cannot be used here.)
 # To pin a version: docker compose build --build-arg PHONEINFOGA_VERSION=v2.11.0 backend
@@ -156,6 +168,7 @@ RUN for t in maigret holehe; do \
     /opt/blackbird/.venv/bin/python /opt/blackbird/blackbird.py --help >/dev/null 2>&1 && echo "ok: blackbird" || echo ">>> WARNING: blackbird does not start"; \
     /opt/theharvester/.venv/bin/theHarvester -h >/dev/null 2>&1 && echo "ok: theHarvester" || echo ">>> WARNING: theHarvester does not start"; \
     /opt/photon/.venv/bin/python -W ignore /opt/photon/photon.py --help >/dev/null 2>&1 && echo "ok: photon" || echo ">>> WARNING: photon does not start"; \
+    /opt/spiderfoot/.venv/bin/python -W ignore /opt/spiderfoot/sf.py --help >/dev/null 2>&1 && echo "ok: spiderfoot" || echo ">>> WARNING: spiderfoot does not start"; \
     if grep -qF '</\1>(?s)' /opt/photon/photon.py 2>/dev/null; then echo ">>> WARNING: Photon's regex fix was not applied: emails and keys will be missing"; fi
 
 # ---------------------------------------------------------------------------
@@ -187,6 +200,7 @@ COPY --from=builder /opt/phoneinfoga /opt/phoneinfoga
 COPY --from=builder /opt/trufflehog /opt/trufflehog
 COPY --from=builder /opt/gitleaks /opt/gitleaks
 COPY --from=builder /opt/photon /opt/photon
+COPY --from=builder /opt/spiderfoot /opt/spiderfoot
 # Blackbird writes its data and results in its own folder: it must belong to the user running the service.
 COPY --from=builder --chown=app:app /opt/blackbird /opt/blackbird
 COPY wrappers /opt/wrappers
@@ -202,6 +216,7 @@ RUN ln -s /opt/venvs/maigret/bin/maigret   /opt/bin/maigret \
  && { [ -x /opt/trufflehog/trufflehog ] && ln -s /opt/trufflehog/trufflehog /opt/bin/trufflehog || echo ">>> TruffleHog missing"; } \
  && { [ -x /opt/gitleaks/gitleaks ] && ln -s /opt/gitleaks/gitleaks /opt/bin/gitleaks || echo ">>> Gitleaks missing"; } \
  && { [ -f /opt/photon/photon.py ] && [ -x /opt/photon/.venv/bin/python ] && ln -s /opt/wrappers/photon /opt/bin/photon || echo ">>> Photon missing"; } \
+ && { [ -f /opt/spiderfoot/sf.py ] && [ -x /opt/spiderfoot/.venv/bin/python ] && ln -s /opt/wrappers/spiderfoot /opt/bin/spiderfoot || echo ">>> SpiderFoot missing"; } \
  && { [ -f /opt/blackbird/blackbird.py ] && [ -x /opt/blackbird/.venv/bin/python ] && ln -s /opt/wrappers/blackbird /opt/bin/blackbird || echo ">>> Blackbird missing"; } \
  && { [ -x /opt/venvs/ignorant/bin/python ] && ln -s /opt/wrappers/ignorant-check /opt/bin/ignorant-check || echo ">>> Ignorant missing"; } \
  && { [ -x /opt/venvs/instaloader/bin/python ] && ln -s /opt/wrappers/instaloader-check /opt/bin/instaloader-check || echo ">>> Instaloader missing"; } \

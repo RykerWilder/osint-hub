@@ -98,6 +98,7 @@ def test_tools_and_validation(api):
     assert tools["instaloader"]["accepts"] == ["username"] and tools["instaloader"]["available"] is True
     assert tools["toutatis"]["accepts"] == ["username"] and tools["toutatis"]["available"] is True
     assert tools["photon"]["accepts"] == ["domain"] and tools["photon"]["available"] is True
+    assert tools["spiderfoot"]["accepts"] == ["username", "email", "phone", "domain"] and tools["spiderfoot"]["available"] is True
     assert call(server, "GET", "/api/scans/zzzz")[0] == 404
     assert call(server, "GET", "/api/scans/../../etc/passwd")[0] == 404
 

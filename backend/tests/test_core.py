@@ -1023,3 +1023,129 @@ def test_photon_options_http_and_errors(tmp_path):
 
     with pytest.raises(ValueError):
         REGISTRY["photon"].clean_options({"level": "9"})
+
+
+# ------------------------------------------------------------------ SpiderFoot
+def run_spiderfoot(tmp_path, target, kind, options=None, monkeypatch=None, keys=None):
+    if monkeypatch is not None:
+        monkeypatch.setenv("SPIDERFOOT_API_KEYS", keys or "")
+        monkeypatch.delenv("NUMVERIFY_API_KEY", raising=False)
+
+    async def go():
+        m = make_manager(tmp_path)
+        scan = await m.create_scan(target, kind, ["spiderfoot"], {"spiderfoot": options or {}})
+        await wait_done(scan)
+        return scan
+
+    return asyncio.run(go()).jobs[0]
+
+
+def test_spiderfoot_api_keys_and_modules():
+    from app.tools.spiderfoot import module_list, parse_api_keys, spiderfoot_config
+
+    keys = parse_api_keys(
+        "haveibeenpwned=K1, snov=id1:sec2\nintelx=K3 dehashed=me@x.it:K2 unknown=K4 hunter= emailrep",
+        numverify_key="NV",
+    )
+    assert keys == {
+        "sfp_haveibeenpwned": {"api_key": "K1"},
+        "sfp_snov": {"api_key_client_id": "id1", "api_key_client_secret": "sec2"},
+        "sfp_intelx": {"api_key": "K3"},  # the host is optional
+        "sfp_numverify": {"api_key": "NV"},  # PhoneInfoga's key
+    }
+    assert parse_api_keys("intelx=free.intelx.io:K3")["sfp_intelx"] == {"base_url": "free.intelx.io", "api_key": "K3"}
+    assert parse_api_keys("numverify=MINE", numverify_key="NV")["sfp_numverify"] == {"api_key": "MINE"}
+    assert parse_api_keys(None) == {} and parse_api_keys("") == {} and parse_api_keys("snov=onlyid") == {}
+
+    assert module_list("username", True, {}) == ["sfp_accounts", "sfp_github", "sfp_keybase", "sfp_wikipediaedits"]
+    assert "sfp_accounts" not in module_list("username", False, {})
+    assert "sfp_accounts" not in module_list("domain", True, {})  # not for domains
+    email = module_list("email", True, keys)
+    assert email[-2:] == ["sfp_haveibeenpwned", "sfp_intelx"] and "sfp_numverify" not in email and "sfp_snov" not in email
+    assert module_list("domain", True, keys)[-3:] == ["sfp_haveibeenpwned", "sfp_intelx", "sfp_snov"]
+    assert module_list("phone", True, keys)[-3:] == ["sfp_haveibeenpwned", "sfp_intelx", "sfp_numverify"]
+    # no DNS or infrastructure modules
+    for kind in ("username", "email", "phone", "domain"):
+        assert not any(m.startswith(("sfp_dns", "sfp_portscan", "sfp_tool_")) for m in module_list(kind, True, keys))
+
+    cfg = spiderfoot_config(keys)
+    assert cfg["sfp_snov:api_key_client_secret"] == "sec2" and cfg["sfp_wikileaks:daysback"] == "0"
+
+
+def test_spiderfoot_build_finding():
+    from app.tools.spiderfoot import build_finding
+
+    def f(etype, data, module="sfp_x", source="mario", full=False):
+        return build_finding({"type": etype, "data": data, "module": module, "source": source}, "mario", full=full)
+
+    assert f("USERNAME", "Mario") is None  # the target itself
+    assert f("IP_ADDRESS", "1.2.3.4") is None and f("RAW_RIR_DATA", "{json}") is None
+    acc = f("ACCOUNT_EXTERNAL_OWNED", "Reddit (Category: social)\n<SFURL>https://www.reddit.com/user/mario</SFURL>", "sfp_accounts")
+    assert acc == {"group": "Accounts", "label": "Reddit (Category: social)", "value": "reddit.com/user/mario · accounts", "url": "https://www.reddit.com/user/mario"}
+    im = f("ACCOUNT_EXTERNAL_OWNED", "Skype (Instant Messenger)\nmario.rossi", "sfp_gravatar")
+    assert im["label"] == "Skype (Instant Messenger)" and im["value"] == "mario.rossi · gravatar" and im["url"] is None
+    assert f("RAW_RIR_DATA", "Possible full name: Mario Rossi", "sfp_github")["label"] == "Mario Rossi"
+    breach = f("EMAILADDR_COMPROMISED", "mario@x.it [LinkedIn]", "sfp_haveibeenpwned")
+    assert breach["group"] == "Leaks and breaches" and breach["label"] == "LinkedIn" and breach["value"].startswith("mario@x.it · ")
+    pw = f("PASSWORD_COMPROMISED", "mario@x.it:hunter22 [Combo]", "sfp_dehashed")
+    assert "hunter22" not in pw["label"] and pw["label"].startswith("mario@x.it: ") and "Combo" in pw["value"]
+    key = f("PGP_KEY", "-----BEGIN PGP PUBLIC KEY BLOCK-----\nxyz", "sfp_pgp", source="mario@x.it")
+    assert key["label"] == "PGP public key of mario@x.it" and key["url"].startswith("https://keyserver.ubuntu.com/")
+    repo = f("PUBLIC_CODE_REPO", "Name: tool\nURL: https://github.com/mario/tool\nDescription: A tool", "sfp_github")
+    assert repo == {"group": "Code repositories", "label": "tool", "value": "A tool · github", "url": "https://github.com/mario/tool"}
+    geo = f("GEOINFO", "Milano", "sfp_keybase", source="mario_k")
+    assert geo["group"] == "Places" and geo["value"] == "Location of mario_k · keybase"
+
+
+def test_spiderfoot_username(tmp_path, monkeypatch):
+    job = run_spiderfoot(tmp_path, "mario.rossi", "username", monkeypatch=monkeypatch)
+    assert job.status == "done", job.error
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert '"--kind", "username"' in args and '"--target", "mario.rossi"' in args
+    assert '"sfp_accounts,sfp_github,sfp_keybase,sfp_wikipediaedits"' in args
+    groups = {}
+    for f in job.findings:
+        groups.setdefault(f.group, []).append(f)
+    assert set(groups) == {"Accounts", "People", "Places", "Code repositories", "Wikipedia edits", "PGP keys"}
+    assert not any(f.label == "mario.rossi" and f.group == "Usernames" for f in job.findings)
+    assert groups["People"][0].label == "Mario Rossi"
+    assert groups["PGP keys"][0].label == "PGP public key of mario@esempio.it"
+    assert job.summary == "2 accounts, 1 name"
+    logs = "\n".join(job.logs)
+    assert "Failed to connect" not in logs and "[i] 2 requests got no answer" in logs
+    assert "[!] sfp_keybase: Unexpected reply from Keybase: None" in logs
+    assert "2026-12-21 12:00:03,000" not in logs and "Scan [AB12] completed." in logs  # timestamps removed
+    assert "[+] ACCOUNT_EXTERNAL_OWNED (accounts): GitHub (Category: coding) https://github.com/mario.rossi" in logs
+    assert '"_fetchtimeout": "10"' in next(l for l in job.logs if l.startswith("CONFIG="))
+    assert "spiderfoot" in next(l for l in job.logs if l.startswith("DATA="))
+
+
+def test_spiderfoot_email_keys_and_masking(tmp_path, monkeypatch):
+    job = run_spiderfoot(tmp_path, "mario@esempio.it", "email", {"accounts": "skip"}, monkeypatch, keys="haveibeenpwned=SECRETKEY,intelx=K2")
+    assert job.status == "done", job.error
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert "sfp_accounts" not in args and "sfp_haveibeenpwned,sfp_intelx" in args
+    assert "SECRETKEY" not in args  # keys travel in the environment, not on the command line
+    leaks = [f for f in job.findings if f.group == "Leaks and breaches"]
+    assert [f.label for f in leaks][:1] == ["Adobe"] and len(leaks) == 3
+    assert "Password123!" not in "\n".join(f"{f.label} {f.value}" for f in job.findings)
+    assert "Password123!" not in "\n".join(l for l in job.logs if not l.startswith("CONFIG="))
+    assert any(f.label == "mario" and f.group == "Usernames" for f in job.findings)
+    assert any(f.group == "Emails" and f.value.startswith("Disposable") for f in job.findings)
+    assert job.summary == "3 leaks, 1 email, 1 username"
+
+
+def test_spiderfoot_phone_domain_and_errors(tmp_path, monkeypatch):
+    job = run_spiderfoot(tmp_path, "+393331234567", "phone", monkeypatch=monkeypatch)
+    assert job.status == "done", job.error
+    assert {f.label for f in job.findings} == {"TIM", "Italy"} and job.summary == "1 phone detail"
+    assert "sfp_accounts" not in next(l for l in job.logs if l.startswith("ARGS="))
+
+    job = run_spiderfoot(tmp_path / "b", "esempio.it", "domain", monkeypatch=monkeypatch)
+    assert job.status == "done" and job.summary == "Nothing found" and not job.findings
+
+    job = run_spiderfoot(tmp_path / "c", "crash.esempio.it", "domain", monkeypatch=monkeypatch)
+    assert job.status == "error" and "list of Internet domains" in job.error
+
+    job = run_spiderfoot(tmp_path / "d", "broken.esempio.it", "domain", monkeypatch=monkeypatch)
+    assert job.status == "error" and "stopped with an error (code 1)" in job.error

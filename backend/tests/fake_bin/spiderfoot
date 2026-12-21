@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Fake SpiderFoot wrapper: prints log lines, SFEVENT and SFDONE lines like backend/wrappers/spiderfoot_scan.py."""
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+print("ARGS=" + json.dumps(args), flush=True)
+print("CONFIG=" + os.environ.get("SPIDERFOOT_CONFIG", ""), flush=True)
+print("DATA=" + os.environ.get("SPIDERFOOT_DATA", ""), flush=True)
+target = args[args.index("--target") + 1]
+kind = args[args.index("--kind") + 1]
+
+
+def event(etype, data, module, source=None):
+    print("SFEVENT " + json.dumps({"type": etype, "data": data, "module": module, "source": source or target}), flush=True)
+
+
+print("2026-12-21 12:00:00,000 [INFO] sf : Modules enabled (5): " + args[args.index("--modules") + 1] + ",sfp__stor_db,sfp__stor_stdout")
+if target.startswith("crash"):
+    print("2026-12-21 12:00:01,000 [INFO] sflib : Scan [AB12] failed: Could not update TLD list")
+    print('SFDONE {"status": "ERROR-FAILED", "errors": []}')
+    sys.exit(0)
+if target.startswith("broken"):
+    print("Traceback (most recent call last):")
+    sys.exit(1)
+
+print("2026-12-21 12:00:01,000 [ERROR] sflib : Failed to connect to https://site1.example/x: timeout")
+print("2026-12-21 12:00:01,000 [ERROR] sflib : Failed to connect to https://site2.example/x: timeout")
+if kind == "username":
+    event("USERNAME", target, "SpiderFoot UI")
+    event("ACCOUNT_EXTERNAL_OWNED", "GitHub (Category: coding)\n<SFURL>https://github.com/" + target + "</SFURL>", "sfp_accounts")
+    event("SOCIAL_MEDIA", "Twitter: <SFURL>https://twitter.com/" + target + "</SFURL>", "sfp_keybase")
+    event("RAW_RIR_DATA", "Possible full name: Mario Rossi", "sfp_github")
+    event("GEOINFO", "Roma, Italia", "sfp_github")
+    event("PUBLIC_CODE_REPO", "Name: dotfiles\nURL: https://github.com/" + target + "/dotfiles\nDescription: My config", "sfp_github")
+    event("WIKIPEDIA_PAGE_EDIT", "https://en.wikipedia.org/wiki/Rome", "sfp_wikipediaedits")
+    event("PGP_KEY", "-----BEGIN PGP PUBLIC KEY BLOCK-----\nabc\n-----END PGP PUBLIC KEY BLOCK-----", "sfp_keybase", "mario@esempio.it")
+elif kind == "email":
+    event("EMAILADDR", target, "SpiderFoot UI")
+    event("USERNAME", target.split("@")[0], "sfp_gravatar")
+    event("EMAILADDR_COMPROMISED", target + " [Adobe]", "sfp_haveibeenpwned")
+    event("PASSWORD_COMPROMISED", target + ":Password123! [Collection1]", "sfp_dehashed")
+    event("LEAKSITE_URL", "https://pastebin.com/abc123", "sfp_haveibeenpwned")
+    event("EMAILADDR_DISPOSABLE", target, "sfp_debounce")
+elif kind == "phone":
+    event("PROVIDER_TELCO", "TIM", "sfp_phone")
+    event("COUNTRY_NAME", "Italy", "sfp_countryname")
+print("2026-12-21 12:00:02,000 [ERROR] sfp_keybase : Unexpected reply from Keybase: None")
+print("2026-12-21 12:00:03,000 [INFO] sflib : Scan [AB12] completed.")
+print('SFDONE ' + json.dumps({"status": "FINISHED", "errors": ["sflib: Failed to connect to https://site1.example/x: timeout", "sfp_keybase: Unexpected reply from Keybase: None"]}))

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs spiderfoot_scan.py with SpiderFoot's own Python environment (SpiderFoot is installed from source in /opt/spiderfoot).
+exec /opt/spiderfoot/.venv/bin/python -W ignore /opt/wrappers/spiderfoot_scan.py "$@"
