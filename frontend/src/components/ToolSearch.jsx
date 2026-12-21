@@ -34,7 +34,7 @@ export function searchTools(tools, query) {
     let score
     if (name.startsWith(q) || id.startsWith(q)) score = 0
     else if (name.includes(q) || id.includes(q)) score = 1
-    else if (q.length >= 3 && norm(s.what).split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) score = 3
+    else if (q.length >= 3 && norm(s.description).split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) score = 3
     else continue
     scored.push({ key: `external:${s.id}`, tool: s, external: true, score })
   }
