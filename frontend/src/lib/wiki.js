@@ -23,6 +23,12 @@ export const WIKI = {
     when: 'When a username belongs to an Instagram account: the tagged and mentioned accounts show the closest contacts, the places and dates show habits and movements.',
     notes: 'A private profile shows only its public header. Every post is one request to Instagram, so reading many posts without a logged-in session quickly hits its rate limit. Places are visible only with a session.',
   },
+  toutatis: {
+    what: 'Reads an Instagram account and the contacts tied to it. With an Instagram session it reads the account data seen by the app; without one it still reads the masked email and phone that Instagram shows on its password recovery page. Nothing is sent to the target.',
+    finds: 'User ID, full name, followers, following and posts count, category, whether the account is private, verified, business or linked to WhatsApp, the link in bio and the profile picture. For business accounts the public email, phone and address. Always, when Instagram shows them, the masked email and phone (e.g. i**o@a**e.example, +39 *** ****67).',
+    when: 'With a username that belongs to an Instagram account, to find a way to contact or identify the person: the masked email and phone confirm or rule out an address or a number found with the other tools.',
+    notes: 'The account data needs INSTAGRAM_SESSIONID in the .env file, the same session used by Instaloader (best a secondary account). Instagram limits these requests quickly: if it happens, try again later. The masked contacts show only a few characters: they confirm a guess, they do not reveal the full value.',
+  },
   holehe: {
     what: 'Checks on more than 100 websites whether an email address is registered, using their sign-up and login pages.',
     finds: 'The sites where the address has an account and, when a site reveals it, extra details such as part of the recovery phone number or email.',
@@ -34,12 +40,6 @@ export const WIKI = {
     finds: 'The MX records of the domain (so whether the address can receive mail and which provider hosts it) and, if one exists, the Gravatar profile with picture, name and linked accounts.',
     when: 'A quick first check of an email address: it tells whether the domain is real and often links the address to a name and a photo.',
     notes: 'A working mail server does not prove that the single mailbox exists.',
-  },
-  ghunt: {
-    what: 'Reads what Google makes public about an email address: the Google account behind it and the traces it leaves on Maps, Play Games and Calendar. It needs a logged-in Google account (best a secondary one), set up once.',
-    finds: 'The Gaia ID (the permanent number of the Google account), the profile picture, the date of the last profile edit, the active Google services, whether it is a personal or a company (Workspace) account. Then the Google Maps reviews, ratings and photos with a link to the public profile, the Play Games profile (player name, level, last game played) and, if the calendar is public, its events with dates, places and the names used.',
-    when: 'With any Gmail or Google Workspace address: the Gaia ID stays the same even if the address changes, and Maps reviews and calendar events often reveal places, habits and real names.',
-    notes: 'Without a Google session it stops with an error that explains how to log in (docker compose exec -it backend ghunt-login). It only reads public data and sends nothing to the target. Google no longer shows the account name, so the name comes only from the calendar, when there is one. Google may block the Maps request from a network for a while: the rest is still shown. The session works like a password for that account: keep it secret.',
   },
   ignorant: {
     what: 'Checks whether a phone number is registered on Amazon, Instagram, Snapchat and other services, without notifying the owner.',

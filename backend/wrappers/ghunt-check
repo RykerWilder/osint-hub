@@ -1,3 +1,0 @@
-#!/bin/sh
-# Runs ghunt_check.py with GHunt's own Python environment.
-exec /opt/venvs/ghunt/bin/python /opt/wrappers/ghunt_check.py "$@"

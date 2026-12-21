@@ -12,7 +12,6 @@ from .dns_records import DnsRecords
 from .email_basic import EmailBasic
 from .exiftool import ExifTool
 from .filehash import FileHash
-from .ghunt import GHunt
 from .gitleaks import Gitleaks
 from .holehe import Holehe
 from .ignorant import Ignorant
@@ -21,6 +20,7 @@ from .ip_lookup import IpLookup
 from .maigret import Maigret
 from .phoneinfoga import PhoneInfoga
 from .theharvester import TheHarvester
+from .toutatis import Toutatis
 from .trufflehog import TruffleHog
 from .whois_rdap import WhoisRdap
 
@@ -29,7 +29,6 @@ TOOLS: tuple[Tool, ...] = (
     Blackbird(),
     Holehe(),
     EmailBasic(),
-    GHunt(),
     Ignorant(),
     PhoneInfoga(),
     TheHarvester(),
@@ -41,6 +40,7 @@ TOOLS: tuple[Tool, ...] = (
     TruffleHog(),
     Gitleaks(),
     Instaloader(),
+    Toutatis(),
 )
 REGISTRY: dict[str, Tool] = {t.id: t for t in TOOLS}
 

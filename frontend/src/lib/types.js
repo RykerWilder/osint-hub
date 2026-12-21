@@ -40,8 +40,8 @@ export function detectType(raw) {
 // Sidebar categories: one per data type, in this order. Each category page holds the tools that
 // accept its type (taken from the backend's `accepts`), so a new tool shows up in the right place by itself.
 export const CATEGORIES = [
-  { id: 'username', label: 'Accounts', blurb: 'Find the accounts tied to a username across thousands of sites, and read its public Instagram profile.' },
-  { id: 'email', label: 'Email', blurb: 'Find where an email address is registered, what is public about it and the Google account behind it.' },
+  { id: 'username', label: 'Accounts', blurb: 'Find the accounts tied to a username across thousands of sites, and read its Instagram profile and the contacts tied to it.' },
+  { id: 'email', label: 'Email', blurb: 'Find where an email address is registered and what is public about it.' },
   { id: 'phone', label: 'Phone', blurb: 'Country, carrier and the services where a phone number is registered.' },
   { id: 'domain', label: 'Domain', blurb: 'Subdomains, DNS records, registration data and exposed email addresses.' },
   { id: 'ip', label: 'IP address', blurb: 'Approximate location, network owner and reverse DNS of an IP address.' },

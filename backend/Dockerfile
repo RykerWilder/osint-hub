@@ -30,13 +30,13 @@ RUN ( uv venv --python 3.12 /opt/venvs/instaloader \
       && uv pip install --python /opt/venvs/instaloader/bin/python "instaloader${INSTALOADER_VERSION:+==${INSTALOADER_VERSION}}" ) \
  || { rm -rf /opt/venvs/instaloader; echo ">>> WARNING: Instaloader was not installed (see the error above)."; }
 
-# GHunt (Google accounts): Python library in its own environment, used by backend/wrappers/ghunt_check.py.
-# To pin a version: docker compose build --build-arg GHUNT_VERSION=2.3.4 backend
+# Toutatis (Instagram contacts): Python library in its own environment, used by backend/wrappers/toutatis_check.py.
+# To pin a version: docker compose build --build-arg TOUTATIS_VERSION=1.31 backend
 # If the install fails the build goes on and the tool shows up as "not installed" in the UI.
-ARG GHUNT_VERSION=""
-RUN ( uv venv --python 3.12 /opt/venvs/ghunt \
-      && uv pip install --python /opt/venvs/ghunt/bin/python "ghunt${GHUNT_VERSION:+==${GHUNT_VERSION}}" ) \
- || { rm -rf /opt/venvs/ghunt; echo ">>> WARNING: GHunt was not installed (see the error above)."; }
+ARG TOUTATIS_VERSION=""
+RUN ( uv venv --python 3.12 /opt/venvs/toutatis \
+      && uv pip install --python /opt/venvs/toutatis/bin/python "toutatis${TOUTATIS_VERSION:+==${TOUTATIS_VERSION}}" ) \
+ || { rm -rf /opt/venvs/toutatis; echo ">>> WARNING: Toutatis was not installed (see the error above)."; }
 
 # Blackbird: installed from source (clone + dependencies in a dedicated environment).
 # To pin a version: docker compose build --build-arg BLACKBIRD_REF=<tag>
@@ -134,7 +134,7 @@ RUN for t in maigret holehe; do \
     done; \
     /opt/venvs/ignorant/bin/python -c "import ignorant.modules, httpx, trio, anyio" >/dev/null 2>&1 && echo "ok: ignorant" || echo ">>> WARNING: ignorant does not start"; \
     /opt/venvs/instaloader/bin/python -c "import instaloader; print('ok: instaloader', instaloader.__version__)" 2>/dev/null || echo ">>> WARNING: instaloader does not start"; \
-    /opt/venvs/ghunt/bin/python -c "import ghunt.apis.peoplepa, ghunt.helpers.calendar, ghunt.helpers.gmaps, ghunt.helpers.playgames" >/dev/null 2>&1 && echo "ok: ghunt" || echo ">>> WARNING: ghunt does not start"; \
+    /opt/venvs/toutatis/bin/python -c "from toutatis.core import getInfo, advanced_lookup" >/dev/null 2>&1 && echo "ok: toutatis" || echo ">>> WARNING: toutatis does not start"; \
     /opt/blackbird/.venv/bin/python /opt/blackbird/blackbird.py --help >/dev/null 2>&1 && echo "ok: blackbird" || echo ">>> WARNING: blackbird does not start"; \
     /opt/theharvester/.venv/bin/theHarvester -h >/dev/null 2>&1 && echo "ok: theHarvester" || echo ">>> WARNING: theHarvester does not start"
 
@@ -183,7 +183,7 @@ RUN ln -s /opt/venvs/maigret/bin/maigret   /opt/bin/maigret \
  && { [ -f /opt/blackbird/blackbird.py ] && [ -x /opt/blackbird/.venv/bin/python ] && ln -s /opt/wrappers/blackbird /opt/bin/blackbird || echo ">>> Blackbird missing"; } \
  && { [ -x /opt/venvs/ignorant/bin/python ] && ln -s /opt/wrappers/ignorant-check /opt/bin/ignorant-check || echo ">>> Ignorant missing"; } \
  && { [ -x /opt/venvs/instaloader/bin/python ] && ln -s /opt/wrappers/instaloader-check /opt/bin/instaloader-check || echo ">>> Instaloader missing"; } \
- && { [ -x /opt/venvs/ghunt/bin/python ] && ln -s /opt/wrappers/ghunt-check /opt/bin/ghunt-check && ln -s /opt/wrappers/ghunt-login /opt/bin/ghunt-login || echo ">>> GHunt missing"; }
+ && { [ -x /opt/venvs/toutatis/bin/python ] && ln -s /opt/wrappers/toutatis-check /opt/bin/toutatis-check || echo ">>> Toutatis missing"; }
 
 WORKDIR /app
 COPY requirements.txt .

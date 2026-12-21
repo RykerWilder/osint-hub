@@ -1,7 +1,0 @@
-#!/bin/sh
-# Logs GHunt in to a Google account, once: docker compose exec -it backend ghunt-login
-# The session is saved under GHUNT_HOME (/data/ghunt, in the data volume), where ghunt-check reads it,
-# so it survives restarts and rebuilds. "ghunt-login --clean" deletes it.
-export HOME="${GHUNT_HOME:-/data/ghunt}"
-mkdir -p "$HOME"
-exec /opt/venvs/ghunt/bin/ghunt login "$@"

@@ -14,10 +14,9 @@ services:
       NUMVERIFY_API_KEY: ${NUMVERIFY_API_KEY:-}
       # Optional: GitHub token for TruffleHog and Gitleaks (higher rate limits when scanning a whole organization).
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
-      # Optional: "sessionid" cookie of an Instagram account for Instaloader (more posts, places, private profiles you follow).
+      # Optional: "sessionid" cookie of an Instagram account for Instaloader (more posts, places, private profiles you follow)
+      # and Toutatis (account data, public email and phone).
       INSTAGRAM_SESSIONID: ${INSTAGRAM_SESSIONID:-}
-      # Optional: GHunt's Google session (content of its creds.m file). Alternative: docker compose exec -it backend ghunt-login
-      GHUNT_CREDS: ${GHUNT_CREDS:-}
     volumes:
       - osint-data:/data
       # Optional: API keys for theHarvester (Shodan, Hunter, SecurityTrails...).
