@@ -77,12 +77,6 @@ export const WIKI = {
     when: 'To learn how old a domain is, who registered it and with which provider.',
     notes: 'Most owner contacts are hidden by privacy services or by the GDPR.',
   },
-  ip: {
-    what: 'Looks up the public information about an IP address.',
-    finds: 'Approximate location (country, region, city), the network that owns the address (ASN and provider), the reverse DNS name and the RDAP allocation record.',
-    when: 'With an IP found in logs, email headers or other results, to learn who owns it and roughly where it is.',
-    notes: 'The location is that of the network, often the provider, not of the person or the device.',
-  },
   exiftool: {
     what: 'Extracts every metadata field from a file: photos, videos, audio, PDFs and Office documents.',
     finds: 'The most useful details first (GPS position with a link to the map, camera or phone model, dates, author, software used), then every other field: EXIF, XMP, IPTC, MakerNotes, PDF and Office properties.',

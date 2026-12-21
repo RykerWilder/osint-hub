@@ -15,7 +15,6 @@ from app.tools.blackbird import parse_found_line
 from app.tools.email_basic import parse_gravatar_profile
 from app.tools.exiftool import build_highlights, extract_gps
 from app.tools.filehash import analyze, detect_signature, entropy, png_trailing
-from app.tools.ip_lookup import parse_ipwho, parse_rdap_ip
 from app.tools.whois_rdap import parse_domain, parse_whois_text
 from app.validators import clean_filename, normalize_target, safe_extension
 
@@ -61,7 +60,6 @@ def make_upload(tmp_path: Path, name: str, data: bytes) -> Path:
         ("email", " Mario.Rossi@Esempio.IT ", "mario.rossi@esempio.it"),
         ("domain", "https://WWW.Esempio.it/path?q=1", "www.esempio.it"),
         ("domain", "bücher.de", "xn--bcher-kva.de"),
-        ("ip", "[2001:4860:4860::8888]", "2001:4860:4860::8888"),
         ("phone", "+39 333 123-4567", "+393331234567"),
         ("phone", "0039 333 1234567", "+393331234567"),
     ],
@@ -80,9 +78,7 @@ def test_normalize_ok(type_, raw, expected):
         ("email", "-x@evil.com"),
         ("domain", "not a domain"),
         ("domain", "localhost"),
-        ("ip", "10.0.0.1"),
-        ("ip", "127.0.0.1"),
-        ("ip", "999.1.1.1"),
+        ("ip", "8.8.8.8"),  # the IP address category was removed
         ("phone", "abc"),
         ("phone", "12"),
         ("phone", "333 123 4567"),  # no prefix and no default country
@@ -510,7 +506,7 @@ def test_registry_shape():
     for tool in REGISTRY.values():
         pub = tool.public()
         assert pub["accepts"] and pub["description"]
-    for t in ("username", "email", "domain", "ip", "phone", "file", "repo"):
+    for t in ("username", "email", "domain", "phone", "file", "repo"):
         assert any(t in tool.accepts for tool in REGISTRY.values())
     # no obvious duplicate: a single tool for every "username only" purpose
     # (Instaloader and Toutatis take a username too, but they read Instagram in depth instead of searching many sites)
@@ -550,22 +546,6 @@ def test_parse_rdap_domain():
 def test_parse_whois_text():
     text = "% comment\nDomain: esempio.it\nStatus: ok\nStatus: ok\n\nCreated: 2001-01-01\n>>> end\n"
     assert parse_whois_text(text) == [("Domain", "esempio.it"), ("Status", "ok"), ("Created", "2001-01-01")]
-
-
-def test_parse_ip_data():
-    geo = {
-        "city": "Milano", "region": "Lombardia", "country": "Italia",
-        "latitude": 45.46, "longitude": 9.19,
-        "connection": {"asn": 3269, "org": "Telecom Italia", "isp": "TIM", "domain": "tim.it"},
-        "timezone": {"id": "Europe/Rome"},
-    }
-    rows = {label: (value, url) for label, value, url, _ in parse_ipwho(geo)}
-    assert rows["Approximate location"][0] == "Milano, Lombardia, Italia"
-    assert rows["ASN"][0] == "AS3269"
-    assert "openstreetmap.org" in rows["Coordinates"][1]
-    rdap = {"name": "TIM-NET", "startAddress": "1.0.0.0", "endAddress": "1.0.0.255", "cidr0_cidrs": [{"v4prefix": "1.0.0.0", "length": 24}], "country": "IT"}
-    got = {l: v for l, v, _ in parse_rdap_ip(rdap)}
-    assert got["CIDR"] == "1.0.0.0/24" and got["Range"] == "1.0.0.0 - 1.0.0.255"
 
 
 def test_parse_gravatar():

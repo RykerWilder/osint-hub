@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import { TYPE_ICON } from '../lib/types.js'
 
-const ENTITY_ICON = { ...TYPE_ICON, name: 'idcard', platform: 'user' }
+const ENTITY_ICON = { ...TYPE_ICON, name: 'idcard', ip: 'network', platform: 'user' }
 const KIND_LABEL = { email: 'Email', phone: 'Phone', username: 'Username', name: 'Name', domain: 'Domain', ip: 'IP', platform: 'Account' }
 // Graph colours: the searched data in green, accounts in pale blue, everything else neutral
 const COLOR = { target: '#4ee6a1', platform: '#62c7f5', entity: '#9bb1ad', shared: '#f0b648' }

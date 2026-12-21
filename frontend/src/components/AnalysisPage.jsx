@@ -7,9 +7,9 @@ import { addAnalysisSources, analysisReportUrl, deleteAnalysis, getAnalysis, rem
 import { TYPE_ICON } from '../lib/types.js'
 import { fmtDate, isWebUrl, shortUrl } from '../lib/format.js'
 
-const ENTITY_ICON = { ...TYPE_ICON, name: 'idcard' }
+const ENTITY_ICON = { ...TYPE_ICON, name: 'idcard', ip: 'network' }
 const ENTITY_LABEL = { email: 'Email', phone: 'Phone', username: 'Username', name: 'Name', domain: 'Domain', ip: 'IP' }
-const SEARCHABLE = new Set(['email', 'phone', 'username', 'domain', 'ip'])
+const SEARCHABLE = new Set(['email', 'phone', 'username', 'domain'])
 const STRENGTH = {
   strong: { label: 'Strong', cls: 'text-signal border-signal/60' },
   medium: { label: 'Likely', cls: 'text-amber border-amber/60' },

@@ -16,7 +16,6 @@ from .gitleaks import Gitleaks
 from .holehe import Holehe
 from .ignorant import Ignorant
 from .instaloader import Instaloader
-from .ip_lookup import IpLookup
 from .maigret import Maigret
 from .phoneinfoga import PhoneInfoga
 from .photon import Photon
@@ -36,7 +35,6 @@ TOOLS: tuple[Tool, ...] = (
     Photon(),
     DnsRecords(),
     WhoisRdap(),
-    IpLookup(),
     ExifTool(),
     FileHash(),
     TruffleHog(),

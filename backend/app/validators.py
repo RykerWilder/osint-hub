@@ -6,7 +6,6 @@ Processes are launched without a shell anyway.
 """
 from __future__ import annotations
 
-import ipaddress
 import re
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
@@ -16,7 +15,6 @@ TYPE_META = [
     {"id": "email", "label": "Email", "placeholder": "name@example.com"},
     {"id": "phone", "label": "Phone", "placeholder": "+1 202 555 0143"},
     {"id": "domain", "label": "Domain", "placeholder": "example.com"},
-    {"id": "ip", "label": "IP", "placeholder": "8.8.8.8"},
     {"id": "file", "label": "File", "placeholder": "Drop a file here"},
     {"id": "repo", "label": "Repository", "placeholder": "github.com/owner/repo"},
 ]
@@ -153,16 +151,6 @@ def normalize_target(type_: str, raw: str, *, region: str | None = None) -> str:
 
     if type_ == "domain":
         return normalize_domain(raw)
-
-    if type_ == "ip":
-        s = raw.strip("[]")
-        try:
-            ip = ipaddress.ip_address(s)
-        except ValueError as exc:
-            raise ValueError("Invalid IP address.") from exc
-        if not ip.is_global:
-            raise ValueError("Private or reserved address: it has no public data to look up.")
-        return str(ip)
 
     if type_ == "phone":
         return normalize_phone(raw, region)

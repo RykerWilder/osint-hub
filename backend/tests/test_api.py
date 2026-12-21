@@ -77,7 +77,7 @@ def test_tools_and_validation(api):
     status, _, body = call(server, "GET", "/api/tools")
     data = json.loads(body)
     assert status == 200 and data["app"]["name"] == "Prova"
-    assert [t["id"] for t in data["types"]] == ["username", "email", "phone", "domain", "ip", "file", "repo"]
+    assert [t["id"] for t in data["types"]] == ["username", "email", "phone", "domain", "file", "repo"]
     assert data["limits"] == {"max_upload_mb": 1}
     tools = {t["id"]: t for t in data["tools"]}
     assert tools["blackbird"]["available"] is True  # fake, on the tests' PATH

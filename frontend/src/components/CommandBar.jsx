@@ -373,7 +373,7 @@ export default function CommandBar({ meta, type, value, onValue, file, onFile, b
       {elsewhere && (
         <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-amber">
           <Icon name="alert" size={14} className="shrink-0" />
-          This looks like {elsewhere.id === 'ip' || elsewhere.id === 'email' ? 'an' : 'a'} {elsewhere.label.toLowerCase()}.
+          This looks like {elsewhere.id === 'email' ? 'an' : 'a'} {elsewhere.label.toLowerCase()}.
           <button type="button" className="link-btn" onClick={() => onSwitch(elsewhere.id, value)}>
             Search it in {elsewhere.label}
           </button>

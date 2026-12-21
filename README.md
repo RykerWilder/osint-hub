@@ -18,7 +18,7 @@ To stop everything: `docker compose down` (the history stays in the `osint-data`
 
 ## Layout
 
-A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, **Domain**, **IP address**, **File** and **Repository**. Each category has its own page with a search field and the tools for that kind of data, shown as cards you can switch on and off (with their options right under the card). The tools land in a category on their own, from what each one accepts, so a new tool shows up in the right place without touching the interface. If you type something that belongs to another category (an email under Accounts, for example), the page offers to move it there. A file dropped anywhere opens the File category. The address keeps the page (`#/c/email`, `#/scan/ID`), so reloading loses nothing. On narrow screens the sidebar becomes a bar on top.
+A sidebar on the left lists the categories: **Accounts**, **Email**, **Phone**, **Domain**, **File** and **Repository**. Each category has its own page with a search field and the tools for that kind of data, shown as cards you can switch on and off (with their options right under the card). The tools land in a category on their own, from what each one accepts, so a new tool shows up in the right place without touching the interface. If you type something that belongs to another category (an email under Accounts, for example), the page offers to move it there. A file dropped anywhere opens the File category. The address keeps the page (`#/c/email`, `#/scan/ID`), so reloading loses nothing. On narrow screens the sidebar becomes a bar on top.
 
 ## Analyses: connect the results
 
@@ -28,7 +28,7 @@ The analysis correlates the data by itself, offline, on the results already coll
 
 - **Entities**: emails, phone numbers, usernames, names, domains and IPs recognised in every result.
 - **Links found**, from strongest to weakest:
-  - *Strong*: a value searched directly also shows up in another search (e.g. the IP found by theHarvester is the IP you searched), or an email belongs to a domain you searched.
+  - *Strong*: a value searched directly also shows up in another search (e.g. the email found by theHarvester is the email you searched), or an email belongs to a domain you searched.
   - *Likely*: the same value in the results of two searches, or an account on the same platform found from different data (Instagram linked to the email, to the phone and to the username).
   - *Possible*: the part before the @ of an email is a username you searched.
 - **Platforms**: a table with the platforms where an account was found, one column per search.
@@ -55,7 +55,6 @@ Each tool does something different. Where two tools overlap (Maigret and Blackbi
 | Domain | **Photon** | Crawls the website of the domain: emails, links to social profiles, documents and files, JavaScript files and endpoints, pages with parameters, external links and strings that look like API keys |
 | Domain | **DNS records** | A, AAAA, MX, NS, TXT, SOA, CAA, SPF, DMARC |
 | Domain | **WHOIS / RDAP** | Registrar, dates, nameservers, public contacts |
-| IP | **Geolocation & network** | Approximate location, ASN, provider, reverse DNS, RDAP |
 | File | **ExifTool** | All metadata: EXIF, GPS, XMP, IPTC, MakerNotes, PDF, Office, audio, video |
 | File | **Hashes & signature** | MD5, SHA-1, SHA-256, real format (from the magic bytes) and data hidden at the end of the file |
 | Repository | **TruffleHog** | Secrets and credentials (API keys, tokens, passwords, private keys) in the whole history of a Git repository, or of all the public repositories of a GitHub organization or user; verified (still working) secrets first |
