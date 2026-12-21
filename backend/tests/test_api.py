@@ -97,6 +97,7 @@ def test_tools_and_validation(api):
     assert tools["gitleaks"]["accepts"] == ["repo"] and tools["gitleaks"]["available"] is True
     assert tools["instaloader"]["accepts"] == ["username"] and tools["instaloader"]["available"] is True
     assert tools["toutatis"]["accepts"] == ["username"] and tools["toutatis"]["available"] is True
+    assert tools["photon"]["accepts"] == ["domain"] and tools["photon"]["available"] is True
     assert call(server, "GET", "/api/scans/zzzz")[0] == 404
     assert call(server, "GET", "/api/scans/../../etc/passwd")[0] == 404
 

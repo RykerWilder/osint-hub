@@ -43,7 +43,7 @@ export const CATEGORIES = [
   { id: 'username', label: 'Accounts', blurb: 'Find the accounts tied to a username across thousands of sites, and read its Instagram profile and the contacts tied to it.' },
   { id: 'email', label: 'Email', blurb: 'Find where an email address is registered and what is public about it.' },
   { id: 'phone', label: 'Phone', blurb: 'Country, carrier and the services where a phone number is registered.' },
-  { id: 'domain', label: 'Domain', blurb: 'Subdomains, DNS records, registration data and exposed email addresses.' },
+  { id: 'domain', label: 'Domain', blurb: 'Subdomains, DNS records, registration data, and what the website exposes: emails, social profiles, files and keys.' },
   { id: 'ip', label: 'IP address', blurb: 'Approximate location, network owner and reverse DNS of an IP address.' },
   { id: 'file', label: 'File', blurb: 'Metadata, hashes and the real format of a file. The file is deleted after the analysis.' },
   { id: 'repo', label: 'Repository', blurb: 'Secrets and credentials exposed in a Git repository, or in all the public repositories of a GitHub organization or user.' },

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs Photon (installed from source in /opt/photon) with its own Python environment.
+# -W ignore: Photon's banner has escape sequences that recent Python versions warn about.
+exec /opt/photon/.venv/bin/python -W ignore /opt/photon/photon.py "$@"

@@ -19,6 +19,7 @@ from .instaloader import Instaloader
 from .ip_lookup import IpLookup
 from .maigret import Maigret
 from .phoneinfoga import PhoneInfoga
+from .photon import Photon
 from .theharvester import TheHarvester
 from .toutatis import Toutatis
 from .trufflehog import TruffleHog
@@ -32,6 +33,7 @@ TOOLS: tuple[Tool, ...] = (
     Ignorant(),
     PhoneInfoga(),
     TheHarvester(),
+    Photon(),
     DnsRecords(),
     WhoisRdap(),
     IpLookup(),

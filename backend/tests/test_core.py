@@ -944,3 +944,102 @@ def test_toutatis_without_session_and_failures(tmp_path, monkeypatch):
     job = run_toutatis(tmp_path / "g", "mario-rossi", monkeypatch)
     assert job.status == "done" and job.summary == "Not a valid Instagram username"
     assert not any(l.startswith("$ ") for l in job.logs)  # nothing was run
+
+
+# ------------------------------------------------------------------ Photon
+def run_photon(tmp_path, target, options=None):
+    async def go():
+        m = make_manager(tmp_path)
+        scan = await m.create_scan(target, "domain", ["photon"], {"photon": options or {}})
+        await wait_done(scan)
+        return scan
+
+    return asyncio.run(go()).jobs[0]
+
+
+def test_photon_parse_helpers():
+    from app.tools.photon import is_social, parse_intel, parse_keys, site_root
+
+    intel = parse_intel([
+        "https://a.it:EMAIL:Mario@A.it",
+        "https://a.it/x:EMAIL:mario@a.it",
+        "http://a.it:8080/p:IPV4:1.2.3.4",
+        "IPV6:::1",
+        "https://www.instagram.com/mario",
+        "rubbish",
+    ])
+    assert {(e["kind"], e["value"]) for e in intel} == {("EMAIL", "mario@a.it"), ("IPV4", "1.2.3.4"), ("IPV6", "::1"), ("SOCIAL", "https://www.instagram.com/mario")}
+    email = next(e for e in intel if e["kind"] == "EMAIL")
+    assert email["pages"] == ["https://a.it", "https://a.it/x"]
+    assert next(e for e in intel if e["kind"] == "IPV4")["pages"] == ["http://a.it:8080/p"]
+    assert parse_keys(["https://a.it/app.js: abc", "https://a.it: abc", "solo"]) == [
+        {"value": "abc", "pages": ["https://a.it", "https://a.it/app.js"]},
+        {"value": "solo", "pages": []},
+    ]
+    assert is_social("https://www.linkedin.com/company/acme") and is_social("https://m.facebook.com/acme")
+    assert not is_social("https://www.facebook.com/sharer/sharer.php?u=x") and not is_social("https://twitter.com/")
+    assert not is_social("https://notgithub.com/acme")
+    assert site_root({"internal": ["http://a.it", "http://a.it/x"]}, "a.it") == "http://a.it/"
+    assert site_root({}, "a.it") == "https://a.it/"
+
+
+def test_photon_crawl(tmp_path):
+    job = run_photon(tmp_path, "esempio.it")
+    assert job.status == "done", job.error
+    groups = {}
+    for f in job.findings:
+        groups.setdefault(f.group, []).append(f)
+    assert list(groups) == [
+        "Emails", "Social profiles", "Possible keys", "Other data in the pages", "Links in the text",
+        "Pages with parameters", "JavaScript endpoints", "Files", "JavaScript files", "robots.txt", "External links", "Pages",
+    ]
+    info = groups["Emails"][0]
+    assert info.label == "info@esempio.it" and info.value == "on esempio.it and 1 more page" and info.url == "https://esempio.it"
+    assert groups["Emails"][1].label == "vendite@esempio.it" and groups["Emails"][1].url == "https://esempio.it/contatti"
+    assert [f.url for f in groups["Social profiles"]] == ["https://github.com/esempio", "https://www.instagram.com/esempio_shop"]
+    key = groups["Possible keys"][0]
+    assert key.label == "AIza…00 (35 characters)" and key.value == "on esempio.it/app.js and 1 more page"
+    data = {f.label: f for f in groups["Other data in the pages"]}
+    assert data["93.184.216.34"].value == "IPv4 address · on esempio.it:8443/x"
+    assert "4111…11 (16 characters)" in data and data["4111…11 (16 characters)"].value.startswith("Card number")
+    # a link written in the text that is already a page of the site is not repeated
+    assert [f.label for f in groups["Links in the text"]] == ["https://cdn.partner.example/promo"]
+    assert groups["Pages with parameters"][0].value == "parameters: id, lang"
+    assert {f.label: f.url for f in groups["JavaScript endpoints"]} == {
+        "/api/v1/ordini": "https://esempio.it/api/v1/ordini",
+        "https://api.esempio.example/v2/users": "https://api.esempio.example/v2/users",
+    }
+    assert {f.label: f.url for f in groups["Files"]} == {"listino.pdf": "https://esempio.it/docs/listino.pdf", "logo.png": "https://esempio.it/img/logo.png"}
+    # share buttons are neither profiles nor kept as external links; profiles are not repeated there
+    assert [f.label for f in groups["External links"]] == ["partner.example", "facebook.com/sharer/sharer.php?u=https://esempio.it"]
+    assert len(groups["Pages"]) == 4
+    assert job.summary == "4 pages, 2 emails, 2 social profiles, 1 possible key, 2 files, 2 endpoints"
+    logs = "\n".join(job.logs)
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert '"-u", "esempio.it"' in args and '"-l", "2"' in args and '"--keys"' in args and '"-e", "json"' in args
+    assert "v1.3.2" not in logs and "-" * 50 not in logs  # banner and separators hidden
+    assert "[i] 1 pages could not be read." in logs
+    assert "AIzaSyD3xampleKey" not in "\n".join(f"{f.label} {f.value}" for f in job.findings)
+
+
+def test_photon_options_http_and_errors(tmp_path):
+    job = run_photon(tmp_path, "plain.esempio.it", {"level": "1", "keys": "no", "secrets": "full"})
+    assert job.status == "done", job.error
+    args = next(l for l in job.logs if l.startswith("ARGS="))
+    assert '"-l", "1"' in args and "--keys" not in args
+    assert not [f for f in job.findings if f.group == "Possible keys"]
+    assert any(f.label == "4111111111111111" for f in job.findings)
+    files = {f.label: f.url for f in job.findings if f.group == "Files"}
+    assert files["listino.pdf"] == "http://plain.esempio.it/docs/listino.pdf"
+
+    job = run_photon(tmp_path / "b", "empty.esempio.it")
+    assert job.status == "done" and job.summary == "Nothing found on empty.esempio.it" and not job.findings
+
+    job = run_photon(tmp_path / "c", "down.esempio.it")
+    assert job.status == "error" and "could not reach the website of down.esempio.it" in job.error
+
+    job = run_photon(tmp_path / "d", "crash.esempio.it")
+    assert job.status == "error" and "stopped with an error (code 1)" in job.error
+
+    with pytest.raises(ValueError):
+        REGISTRY["photon"].clean_options({"level": "9"})

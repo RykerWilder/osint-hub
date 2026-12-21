@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Fake Photon: `photon -u <domain> ... -o <dir> -e json` writes <dir>/exported.json like the real one."""
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+print("ARGS=" + json.dumps(args), flush=True)
+target = args[args.index("-u") + 1]
+out = args[args.index("-o") + 1]
+print("      ____  __          __")
+print("  /_/   /_/ /_/\\____/\\__/\\____/_/ /_/ v1.3.2")
+
+if target.startswith("down."):
+    print("Traceback (most recent call last):")
+    print(f"requests.exceptions.ConnectionError: HTTPSConnectionPool(host='{target}', port=443): Max retries exceeded")
+    sys.exit(1)
+if target.startswith("crash."):
+    print("Traceback (most recent call last):")
+    print("AttributeError: 'NoneType' object has no attribute 'group'")
+    sys.exit(1)
+
+root = f"http://{target}" if target.startswith("plain.") else f"https://{target}"
+data = {k: [] for k in ("files", "intel", "robots", "custom", "failed", "internal", "scripts", "external", "fuzzable", "endpoints", "keys")}
+if not target.startswith("empty."):
+    data.update({
+        "files": ["/docs/listino.pdf", f"{root}/img/logo.png"],
+        "intel": [
+            f"{root}:EMAIL:Info@{target}",
+            f"{root}/contatti:EMAIL:info@{target}",
+            f"{root}/contatti:EMAIL:vendite@{target}",
+            f"{root}:8443/x:IPV4:93.184.216.34",
+            f"{root}/contatti:CREDIT_CARD:4111111111111111",
+            f"{root}:GENERIC_URL:https://cdn.partner.example/promo",
+            f"{root}:GENERIC_URL:{root}/contatti",
+            "https://www.instagram.com/esempio_shop",
+        ],
+        "robots": [f"{root}/admin/"],
+        "failed": [f"{root}/rotto"],
+        "internal": [root, f"{root}/contatti", f"{root}/admin/", f"{root}/prodotto.php?id=2&lang=it"],
+        "scripts": [f"{root}/app.js"],
+        "external": [
+            "https://www.instagram.com/esempio_shop",
+            "https://www.facebook.com/sharer/sharer.php?u=https://esempio.it",
+            "https://github.com/esempio",
+            "https://partner.example/",
+        ],
+        "fuzzable": [f"{root}/prodotto.php?id=2&lang=it"],
+        "endpoints": ["/api/v1/ordini", "https://api.esempio.example/v2/users"],
+    })
+    if "--keys" in args:
+        data["keys"] = [f"{root}/app.js: AIzaSyD3xampleKey000000000000000000", f"{root}/contatti: AIzaSyD3xampleKey000000000000000000"]
+os.mkdir(out)
+with open(os.path.join(out, "exported.json"), "w") as f:
+    json.dump(data, f)
+print("[+] Emails: 3")
+print("-" * 50)
+print(f"[+] Results saved in {out} directory")

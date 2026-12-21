@@ -59,6 +59,12 @@ export const WIKI = {
     when: 'With an organization domain, to map its exposed surface and the people who work there.',
     notes: 'The results depend on the public sources that answer at that moment: two runs can differ.',
   },
+  photon: {
+    what: 'Visits the website of a domain like a browser would: it starts from the home page, robots.txt and sitemap.xml, follows the links of the same site up to the chosen depth and reads the JavaScript files, collecting what the pages expose.',
+    finds: 'Email addresses written in the pages, links to social profiles (Instagram, LinkedIn, GitHub, X and others), strings that look like API keys or tokens, IP addresses and hashes, pages with parameters (?id=), addresses found in the JavaScript code, documents and files, the entries of robots.txt, the links to other sites and every page found.',
+    when: 'With the domain of a person or an organization, after theHarvester: theHarvester asks public sources, Photon reads the site itself, so it finds the contacts and the profiles the site shows and the files it links.',
+    notes: 'It makes real requests to the site, from the server\u2019s address: the owner can see them in the logs. Depth 2 is a good start; depth 3 can take long on a big site. The possible keys have many false positives and are masked by default, like card numbers. Pages that need a login or that are built only by JavaScript are not read.',
+  },
   dns: {
     what: 'Reads the DNS records of a domain and its email security policies.',
     finds: 'A, AAAA, MX, NS, TXT, SOA and CAA records, the SPF and DMARC policies.',
