@@ -505,7 +505,7 @@ def test_file_report_uses_original_name(tmp_path):
 
 def test_registry_shape():
     ids = list(REGISTRY)
-    assert ids[:6] == ["maigret", "blackbird", "holehe", "email_basic", "ignorant", "phoneinfoga"]
+    assert ids[:7] == ["maigret", "blackbird", "holehe", "email_basic", "ghunt", "ignorant", "phoneinfoga"]
     assert "sherlock" not in REGISTRY and "subdomains" not in REGISTRY and "phone" not in REGISTRY
     for tool in REGISTRY.values():
         pub = tool.public()
@@ -858,3 +858,107 @@ def test_instaloader_private_limited_and_missing(tmp_path, monkeypatch):
     job = run_instaloader(tmp_path / "e", "mario-rossi", monkeypatch=monkeypatch)
     assert job.status == "done" and job.summary == "Not a valid Instagram username"
     assert not any(l.startswith("$ ") for l in job.logs)  # nothing was run
+
+
+# ------------------------------------------------------------------ GHunt (Google account)
+def _ghunt_creds(token="aas_et/good"):
+    import base64
+    import json
+
+    data = {"cookies": {"SID": "x"}, "osids": {"cloudconsole": "x"}, "android": {"master_token": token, "authorization_tokens": {}}}
+    return base64.b64encode(json.dumps(data).encode()).decode()
+
+
+def run_ghunt(tmp_path, target, options=None, monkeypatch=None, creds=None, home=None):
+    if monkeypatch is not None:
+        if creds:
+            monkeypatch.setenv("GHUNT_CREDS", creds)
+        else:
+            monkeypatch.delenv("GHUNT_CREDS", raising=False)
+        monkeypatch.setenv("GHUNT_HOME", str(home or tmp_path / "no-ghunt-home"))
+
+    async def go():
+        m = make_manager(tmp_path)
+        scan = await m.create_scan(target, "email", ["ghunt"], {"ghunt": options or {}})
+        await wait_done(scan)
+        return scan
+
+    return asyncio.run(go()).jobs[0]
+
+
+def test_ghunt_full_account(tmp_path, monkeypatch):
+    job = run_ghunt(tmp_path, "Jane.Doe@gmail.com", {"events": "10"}, monkeypatch, creds=_ghunt_creds())
+    assert job.status == "done", job.error
+    assert job.summary == "Google account found, Play Games profile, Maps contributions, public calendar (3 events)"
+    by = {}
+    for f in job.findings:
+        by.setdefault(f.group, []).append(f)
+    acc = {f.label: f for f in by["Google account"]}
+    assert acc["Gaia ID"].value == "108123456789012345678"
+    assert acc["Profile picture"].value == "custom" and acc["Profile picture"].url.startswith("https://lh3.")
+    assert acc["Last profile edit"].value == "2024-03-09 14:05 UTC"
+    assert acc["Account type"].value == "personal"
+    assert acc["Active Google services"].value == "Youtube, Gmail"
+    assert [f.value for f in by["Google account"] if f.label == "User type"] == ["GOOGLE_USER: The user is a Google user.", "UNKNOWN_TYPE"]
+    profiles = {f.label: f for f in by["Profiles"]}
+    assert profiles["Google"].value == "email: jane.doe@gmail.com; gaia id: 108123456789012345678"
+    assert profiles["Google Play Games"].value == "username: JaneDoe"
+    assert profiles["Google Maps"].url == "https://www.google.com/maps/contrib/108123456789012345678/reviews"
+
+    games = {f.label: f.value for f in by["Play Games"]}
+    assert games["Player"] == "username: JaneDoe; player ID: g1234567890"
+    assert games["Level"] == "42" and games["Achievements"] == "310"
+    assert games["Last game played"] == "Chess Online (2024-06-01 20:00 UTC)"
+    assert by["Google Maps"][0].value == "Reviews: 12, Ratings: 30, Photos: 4"  # zero counters are left out
+
+    cal = {f.label: f for f in by["Google Calendar"]}
+    assert cal["Public calendar"].url == "https://calendar.google.com/calendar/ical/jane.doe@gmail.com/public/basic.ics"
+    assert cal["Time zone"].value == "Europe/Rome" and cal["Events"].value == "3"
+    assert [f.value for f in by["Google Calendar"] if f.label == "Name used in events"] == ["name: Jane D.", "name: Jane Doe"]
+    events = by["Calendar events"]
+    assert [e.label for e in events] == ["2024-05-03 09:00 UTC · Team offsite", "2024-05-02 09:00 UTC · Dentist", "2024-05-01 09:00 UTC · Gym"]
+    assert events[0].value == "duration: 8 h"
+    assert events[1].value == "duration: 1 h; place: Via Roma 1, Milano"
+
+    logs = "\n".join(job.logs)
+    assert "[+] Google account found: Gaia ID 108123456789012345678" in logs
+    assert '"type"' not in logs and "aas_et" not in logs  # neither JSON nor the session in the log
+    assert job.logs[0].endswith("jane.doe@gmail.com 10")
+
+
+def test_ghunt_partial_accounts_and_missing(tmp_path, monkeypatch):
+    creds = _ghunt_creds()
+    job = run_ghunt(tmp_path, "plain@gmail.com", {"events": "0"}, monkeypatch, creds=creds)
+    assert job.status == "done" and job.summary == "Google account found"
+    assert {f.label: f.value for f in job.findings}["Profile picture"] == "default (none set)"
+    assert any("Google blocked the Maps request" in l for l in job.logs)
+
+    job = run_ghunt(tmp_path / "b", "broken@gmail.com", monkeypatch=monkeypatch, creds=creds)
+    assert job.status == "done" and job.summary == "Google account found, 1 section not readable"
+    assert any("Play Games could not be read: Play Games answered 500" in l for l in job.logs)
+
+    job = run_ghunt(tmp_path / "c", "contact@example.com", monkeypatch=monkeypatch, creds=creds)
+    assert job.status == "done" and job.summary == "Not a public Google account" and not job.findings
+
+    job = run_ghunt(tmp_path / "d", "nobody@gmail.com", monkeypatch=monkeypatch, creds=creds)
+    assert job.status == "done" and job.summary == "No Google account with this address" and not job.findings
+
+
+def test_ghunt_sessions(tmp_path, monkeypatch):
+    # No session anywhere: a clear error that explains how to log in.
+    job = run_ghunt(tmp_path, "jane.doe@gmail.com", monkeypatch=monkeypatch)
+    assert job.status == "error" and "ghunt-login" in job.error
+
+    job = run_ghunt(tmp_path / "b", "jane.doe@gmail.com", monkeypatch=monkeypatch, creds=_ghunt_creds("aas_et/expired"))
+    assert job.status == "error" and "expired or was revoked" in job.error
+
+    job = run_ghunt(tmp_path / "c", "jane.doe@gmail.com", monkeypatch=monkeypatch, creds="not base64 at all")
+    assert job.status == "error" and "not readable" in job.error
+
+    # The session saved by ghunt-login in the data volume (GHUNT_HOME) is used when GHUNT_CREDS is empty.
+    home = tmp_path / "ghunt-home"
+    (home / ".malfrats" / "ghunt").mkdir(parents=True)
+    (home / ".malfrats" / "ghunt" / "creds.m").write_text(_ghunt_creds())
+    job = run_ghunt(tmp_path / "d", "plain@gmail.com", monkeypatch=monkeypatch, home=home)
+    assert job.status == "done", job.error
+    assert "[i] Google session loaded" in job.logs

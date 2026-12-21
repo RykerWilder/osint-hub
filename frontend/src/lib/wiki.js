@@ -35,6 +35,12 @@ export const WIKI = {
     when: 'A quick first check of an email address: it tells whether the domain is real and often links the address to a name and a photo.',
     notes: 'A working mail server does not prove that the single mailbox exists.',
   },
+  ghunt: {
+    what: 'Reads what Google makes public about an email address: the Google account behind it and the traces it leaves on Maps, Play Games and Calendar. It needs a logged-in Google account (best a secondary one), set up once.',
+    finds: 'The Gaia ID (the permanent number of the Google account), the profile picture, the date of the last profile edit, the active Google services, whether it is a personal or a company (Workspace) account. Then the Google Maps reviews, ratings and photos with a link to the public profile, the Play Games profile (player name, level, last game played) and, if the calendar is public, its events with dates, places and the names used.',
+    when: 'With any Gmail or Google Workspace address: the Gaia ID stays the same even if the address changes, and Maps reviews and calendar events often reveal places, habits and real names.',
+    notes: 'Without a Google session it stops with an error that explains how to log in (docker compose exec -it backend ghunt-login). It only reads public data and sends nothing to the target. Google no longer shows the account name, so the name comes only from the calendar, when there is one. Google may block the Maps request from a network for a while: the rest is still shown. The session works like a password for that account: keep it secret.',
+  },
   ignorant: {
     what: 'Checks whether a phone number is registered on Amazon, Instagram, Snapchat and other services, without notifying the owner.',
     finds: 'The services where the number has an account.',

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the real script (wrappers/ghunt_check.py) against a fake GHunt library.
+HERE=$(cd "$(dirname "$0")" && pwd)
+export PYTHONPATH="$HERE/../fake_pkgs"
+exec python3 "$HERE/../../wrappers/ghunt_check.py" "$@"

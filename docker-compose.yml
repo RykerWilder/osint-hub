@@ -16,6 +16,8 @@ services:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       # Optional: "sessionid" cookie of an Instagram account for Instaloader (more posts, places, private profiles you follow).
       INSTAGRAM_SESSIONID: ${INSTAGRAM_SESSIONID:-}
+      # Optional: GHunt's Google session (content of its creds.m file). Alternative: docker compose exec -it backend ghunt-login
+      GHUNT_CREDS: ${GHUNT_CREDS:-}
     volumes:
       - osint-data:/data
       # Optional: API keys for theHarvester (Shodan, Hunter, SecurityTrails...).

@@ -12,6 +12,7 @@ from .dns_records import DnsRecords
 from .email_basic import EmailBasic
 from .exiftool import ExifTool
 from .filehash import FileHash
+from .ghunt import GHunt
 from .gitleaks import Gitleaks
 from .holehe import Holehe
 from .ignorant import Ignorant
@@ -28,6 +29,7 @@ TOOLS: tuple[Tool, ...] = (
     Blackbird(),
     Holehe(),
     EmailBasic(),
+    GHunt(),
     Ignorant(),
     PhoneInfoga(),
     TheHarvester(),
